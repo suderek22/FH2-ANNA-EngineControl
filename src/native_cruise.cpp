@@ -1,5 +1,6 @@
 #include "native_cruise.hpp"
 #include "cruise_control.hpp"
+#include "cruise_shortcut.hpp"
 #include "fh2mod_pad.h"
 #include "native_ignition.hpp"
 #include "settings.hpp"
@@ -36,8 +37,10 @@ std::uint64_t previous_physics{};
 std::uint64_t last_sample{};
 std::uint64_t last_context_check{};
 bool context_valid{};
+bool brake_held{};
+bool reset_shortcut_after_brake{};
 unsigned previous_binding{};
-bool button_held{true};
+CruiseShortcut shortcut;
 std::atomic<bool> imperial{};
 
 void observe_units(const void* hud) {
@@ -65,15 +68,17 @@ bool can_engage(CarSample& sample) {
            sample_local_car(base, sample) && native_ignition::driving_with_engine(sample);
 }
 
-void engage_or_toggle(bool use_saved) {
+enum class CruiseAction { toggle, resume, set_current };
+
+void apply_action(CruiseAction action) {
     CarSample sample{};
     const auto allowed = can_engage(sample);
     const auto now = GetTickCount64();
     std::lock_guard lock(state_mutex);
-    if (!use_saved && cruise.cancel()) return;
-    if (!allowed || last_sample == 0 || now - last_sample > sample_timeout ||
+    if (action == CruiseAction::toggle && cruise.cancel()) return;
+    if (!allowed || brake_held || last_sample == 0 || now - last_sample > sample_timeout ||
         local_state != reinterpret_cast<std::uintptr_t>(sample.state) || local_car != sample.car) return;
-    if (cruise.engage(sample.speed, use_saved)) {
+    if (cruise.engage(sample.speed, action == CruiseAction::resume)) {
         previous_physics = now;
         last_context_check = now;
         context_valid = true;
@@ -84,15 +89,24 @@ void input(FH2Context* context, void*) {
     const auto state = context->rcx + dynamics_to_state;
     const auto now = GetTickCount64();
     std::unique_lock lock(state_mutex, std::try_to_lock);
-    if (!lock || state != local_state || !cruise.target()) return;
+    if (!lock || state != local_state) return;
 
-    float accelerator, brake;
-    std::memcpy(&accelerator, &context->xmm[0].u32[0], sizeof accelerator);
+    float brake;
     std::memcpy(&brake, &context->xmm[0].u32[1], sizeof brake);
+    brake_held = !std::isfinite(brake) || brake > brake_cancel;
+    if (brake_held) {
+        reset_shortcut_after_brake = true;
+        cruise.cancel();
+        return;
+    }
+    if (!cruise.target()) return;
+
+    float accelerator;
+    std::memcpy(&accelerator, &context->xmm[0].u32[0], sizeof accelerator);
     const auto gear = *reinterpret_cast<const std::uint8_t*>(context->rcx + current_gear);
     const auto speed = *reinterpret_cast<const float*>(state + vehicle_speed);
-    if (!std::isfinite(accelerator) || !std::isfinite(brake) || !std::isfinite(speed) ||
-        brake > brake_cancel || gear == 0 || gear >= 9 || speed < CruiseControl::minimum_speed ||
+    if (!std::isfinite(accelerator) || !std::isfinite(speed) ||
+        gear == 0 || gear >= 9 || speed < CruiseControl::minimum_speed ||
         !context_valid || now - last_sample > sample_timeout || platform->playing_online()) {
         cruise.cancel();
         return;
@@ -128,12 +142,17 @@ void observe(const CarSample* sample, const void* hud) {
     const auto state = sample ? reinterpret_cast<std::uintptr_t>(sample->state) : 0;
     const bool running = sample && native_ignition::engine_running(*sample);
     bool check_context;
+    bool reset_shortcut = !running;
     {
         std::lock_guard lock(state_mutex);
         if (!sample || local_car != sample->car || local_state != state || now - last_sample > sample_timeout) {
             cruise.cancel();
             context_valid = false;
+            reset_shortcut = true;
+            brake_held = false;
         }
+        reset_shortcut = reset_shortcut || brake_held || reset_shortcut_after_brake;
+        reset_shortcut_after_brake = false;
         local_state = state;
         local_car = sample ? sample->car : nullptr;
         last_sample = now;
@@ -150,17 +169,29 @@ void observe(const CarSample* sample, const void* hud) {
 
     std::uint32_t held{};
     const auto binding = settings::cruise_shortcut();
-    if (!sample || !pad || binding == 0 || !pad->buttons(&held)) {
-        button_held = true;
+    if (!running || !pad || binding == 0 || !pad->buttons(&held)) {
+        shortcut.reset();
+        previous_binding = binding;
         return;
     }
     const bool pressed = (held & buttons[binding]) != 0;
-    const bool activate = binding == previous_binding && pressed && !button_held;
-    previous_binding = binding;
-    button_held = pressed;
-    if (!activate) return;
-    if (active() || !can_resume()) toggle();
-    else resume();
+    if (reset_shortcut || binding != previous_binding) {
+        shortcut.reset(pressed);
+        previous_binding = binding;
+        return;
+    }
+
+    switch (shortcut.update(pressed, now)) {
+    case CruisePress::double_press:
+        apply_action(CruiseAction::set_current);
+        break;
+    case CruisePress::single:
+        if (active() || !can_resume()) toggle();
+        else resume();
+        break;
+    case CruisePress::none:
+        break;
+    }
 }
 
 bool active() {
@@ -180,8 +211,8 @@ int target_speed() {
 
 const char* speed_units() { return imperial.load() ? "mph" : "km/h"; }
 
-void toggle() { engage_or_toggle(false); }
-void resume() { engage_or_toggle(true); }
+void toggle() { apply_action(CruiseAction::toggle); }
+void resume() { apply_action(CruiseAction::resume); }
 
 void adjust(int direction) {
     constexpr float metric_steps[]{2.0f, 5.0f, 10.0f};

@@ -1,5 +1,6 @@
 #include "auto_drive_mode.hpp"
 #include "cruise_control.hpp"
+#include "cruise_shortcut.hpp"
 #include "policy.hpp"
 
 #include <initializer_list>
@@ -83,10 +84,26 @@ int main() {
     if (cruise.target() != 30.0f || cruise.throttle(25.0f, 0.02f) <= 0.0f || !cruise.cancel()) return 9;
     if (cruise.target() || !cruise.can_resume() || cruise.throttle(25.0f, 0.02f) != 0.0f) return 10;
     if (!cruise.engage(20.0f, false) || cruise.target() != 20.0f ||
-        !cruise.engage(20.0f, true) || cruise.target() != 30.0f) return 11;
+        !cruise.engage(20.0f, true) || cruise.target() != 30.0f ||
+        !cruise.engage(24.0f, false) || cruise.target() != 24.0f ||
+        !cruise.engage(24.0f, true) || cruise.target() != 30.0f) return 11;
     for (const float kmh : {35.0f, 75.0f, 120.0f}) {
         if (!settles_after_load_changes(kmh / 3.6f, 2.8f, 0.65f) ||
             !settles_after_load_changes(kmh / 3.6f, 12.0f, 0.45f)) return 12;
     }
+    CruiseShortcut shortcut;
+    if (shortcut.update(true, 0) != CruisePress::none ||
+        shortcut.update(false, 10) != CruisePress::none ||
+        shortcut.update(true, 100) != CruisePress::none ||
+        shortcut.update(false, 160) != CruisePress::none ||
+        shortcut.update(true, 290) != CruisePress::double_press ||
+        shortcut.update(true, 700) != CruisePress::none) return 13;
+    if (shortcut.update(false, 800) != CruisePress::none ||
+        shortcut.update(true, 900) != CruisePress::none ||
+        shortcut.update(false, 1249) != CruisePress::none ||
+        shortcut.update(false, 1250) != CruisePress::single) return 14;
+    if (shortcut.update(true, 1400) != CruisePress::none) return 15;
+    shortcut.reset(true);
+    if (shortcut.update(true, 2000) != CruisePress::none) return 16;
     return 0;
 }

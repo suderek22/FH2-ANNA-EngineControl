@@ -13,8 +13,8 @@ public:
 
     bool engage(float speed, bool resume) {
         if (!std::isfinite(speed) || speed < minimum_speed || speed > maximum_speed || (resume && !saved_)) return false;
+        if (!target_) reset_demand();
         target_ = resume ? saved_ : std::optional<float>{speed};
-        reset_demand();
         return true;
     }
 

@@ -298,7 +298,7 @@ void register_cruise_settings() {
     platform->add_setting(mod, &option);
     option.key = "CruiseShortcut";
     option.label = "Cruise shortcut";
-    option.description = "Resume, engage, or cancel cruise. The game's own button binding still applies.";
+    option.description = "Press once to resume, engage, or cancel. Press twice to set current speed.";
     option.choices = shortcuts;
     option.choice_count = 5;
     option.value = static_cast<int>(engine_control::settings::cruise_shortcut());

@@ -2,7 +2,7 @@
 
 ## Playtest status
 
-Version 0.5.1 adds the ANNA cruise control, throttle and brake integration, speed-step presets, and selectable shortcut. The shortcut currently shares its button with the game's original action. The anchored HUD indicator remains follow-up work.
+Version 0.5.2 adds the ANNA cruise control, throttle and brake integration, speed-step presets, and selectable shortcut. The shortcut currently shares its button with the game's original action. The anchored HUD indicator remains follow-up work.
 
 ## ANNA controls
 
@@ -20,7 +20,7 @@ Keep the active target separate from the previous saved target. Engaging at the 
 
 - **Cruise speed step** offers **2, 5, or 10 km/h** in metric and **1, 3, or 5 mph** in imperial. Store the selected step as a preset, default to the middle option, and use the exact step for the active unit system.
 - **Cruise shortcut** offers **Off**, **LS (Left Stick)**, **RS (Right Stick)**, **LB**, and **Back**. Start with **Off**. Use the digital stick clicks and apply only one action per press.
-- When the shortcut is pressed with cruise active, deactivate it. With cruise inactive, resume the saved target if one exists. On the first use, engage at the current speed. Brake input takes priority over a shortcut press on the same frame.
+- After a single shortcut press with cruise active, deactivate it. A double press within 350 ms engages or retargets cruise at the current speed. With cruise inactive, resume the saved target if one exists. On the first use, engage at the current speed. Brake input takes priority over a shortcut press on the same frame.
 - Feed the shortcut into the game-thread cruise state, and accept it only during compatible driving. Keep the original actions assigned to LS, RS, LB, and Back. The pad interface lets cruise observe button presses while FH2 also receives them. [FH2 Mod Platform API](https://fh2mods.com/developers/docs/api)
 - **Cruise HUD indicator** enables or disables the icon and speed readout together. Persist it along with the shortcut and speed-step choices in the existing INI.
 
@@ -41,6 +41,6 @@ Prototype this with the installed FH2 Mod Platform 2.9.3 build. Its public HUD p
 
 - Engagement captures current speed. Adjustments use exactly the selected metric or imperial increment. Switching units preserves the physical set speed.
 - From a saved 90 km/h target, engage again at 70 km/h and restore 90 km/h. Brake during the resume and verify cruise releases throttle on the same update. Test light brake input and simultaneous brake and shortcut input.
-- With no saved target, the first shortcut press engages at current speed. A second press disengages. Check all four bindings on supported controller layouts, including held-button release and rearm, and confirm pause and map behavior.
+- With no saved target, the first shortcut press engages at current speed. A later single press disengages. A double press sets the current speed whether cruise is active or inactive. Check all four bindings on supported controller layouts, including held-button release and rearm, and confirm pause and map behavior.
 - Check speed holding and response to uphill, downhill, accelerator override, and a stopped engine. Confirm Sport/Normal/Eco and Auto still behave normally with cruise off and that cruise never takes over another car.
 - Check icon location and active state with both unit systems, HUD disabled, other HUD mods loaded, and at different resolutions.
