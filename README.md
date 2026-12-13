@@ -4,15 +4,15 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.2.0 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
+Version 0.2.1 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.0 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.1 and credits suderek in its version properties.
 
 ## Ignition playtest
 
-With the driving HUD enabled, stop on level ground in offline free roam. Open **ANNA > Car > Engine Control > Engine On - Stop Engine**. The tachometer goes to zero and the local car receives zero engine torque. The car can still roll on a slope. Open the same menu and select **Engine Off - Start Engine** to restore normal engine operation. The add-on releases the torque override if the local car or driving context changes.
+With the driving HUD enabled, stop on level ground in offline free roam. Open **ANNA > Car > Engine Control > Engine On - Stop Engine**. The tachometer goes to zero and the local car receives zero engine torque. The car can still roll on a slope. Wait 1.5 seconds after shutdown, then select **Engine Off - Start Engine**. The starter sound and gauge animation run during a 650 ms cranking phase. Torque returns when the engine catches. The add-on releases the torque override if the local car or driving context changes.
 
-The test uses FH2's own engine presentation state for shutdown and restart. It suppresses the engine torque fed into the drivetrain while the engine is off and leaves the internal physics simulation running. The platform log records the commands and the first accelerator sample while off, including the number of torque calculations intercepted.
+The cockpit tachometer eases up from cranking speed to live RPM on startup. The fuel needle fades down on shutdown and rises during cranking. Two embedded, synthesized sound cues play locally alongside FH2's engine presentation. It suppresses the engine torque fed into the drivetrain while the engine is off and leaves the internal physics simulation running. The platform log records the commands and the first accelerator sample while off, including the number of torque calculations intercepted.
 
 ## Read-only game diagnostics
 

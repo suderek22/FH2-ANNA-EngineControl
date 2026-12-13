@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(FH2ANNAEngineControl VERSION 0.2.0 LANGUAGES CXX)
+project(FH2ANNAEngineControl VERSION 0.2.1 LANGUAGES CXX)
 
 include(CTest)
 add_library(engine_control_policy INTERFACE)
@@ -14,6 +14,10 @@ if(BUILD_TESTING)
     add_executable(engine_control_trace_test tests/shift_trace.cpp)
     target_link_libraries(engine_control_trace_test PRIVATE engine_control_policy)
     add_test(NAME engine_control_shift_trace COMMAND engine_control_trace_test)
+
+    add_executable(engine_control_ignition_test tests/ignition_timing.cpp)
+    target_link_libraries(engine_control_ignition_test PRIVATE engine_control_policy)
+    add_test(NAME engine_control_ignition_timing COMMAND engine_control_ignition_test)
 endif()
 
 option(BUILD_FH2_ADDON "Build the Windows x64 add-on" ${WIN32})
@@ -33,11 +37,14 @@ if(BUILD_FH2_ADDON)
 
     enable_language(RC)
     configure_file(src/version.rc.in version.rc @ONLY)
+    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/version.rc" APPEND PROPERTY OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/start.wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/stop.wav")
     add_library(FH2ANNAEngineControl MODULE src/mod.cpp src/car_probe.cpp src/native_ignition.cpp "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
     target_include_directories(FH2ANNAEngineControl PRIVATE
         "${fh2_anna_SOURCE_DIR}/include" "${fh2_anna_SOURCE_DIR}/platform/include")
     target_compile_definitions(FH2ANNAEngineControl PRIVATE ENGINE_CONTROL_VERSION="${PROJECT_VERSION}")
-    target_link_libraries(FH2ANNAEngineControl PRIVATE engine_control_policy)
+    target_link_libraries(FH2ANNAEngineControl PRIVATE engine_control_policy winmm)
     set_target_properties(FH2ANNAEngineControl PROPERTIES PREFIX ""
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     if(MINGW)

@@ -65,6 +65,9 @@ bool can_toggle(EngineControlIgnition state) {
 const char* engine_label(void*, const char*) {
     const auto state = ignition();
     if (state == ignition_unavailable) return "Engine control unavailable";
+    if (!game || !game->ignition) {
+        if (const auto* label = engine_control::native_ignition::transition_label()) return label;
+    }
     if (ignition_failed) {
         return state == ignition_on ? "Engine On (command failed)"
                                     : "Engine Off (command failed)";

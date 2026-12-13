@@ -1,12 +1,16 @@
 #include "native_ignition.hpp"
 #include "fh2mod.h"
+#include "audio_resources.h"
+#include "ignition_timing.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <windows.h>
+#include <mmsystem.h>
 
 namespace engine_control::native_ignition {
 namespace {
@@ -16,6 +20,12 @@ using Torque = float (*)(void*);
 constexpr Address engine_torque = 0x12B4270;
 constexpr Address display_rpm = 0x783E77;
 constexpr Address presentation_setter = 0xF75540;
+constexpr Address cockpit_tach_on = 0xF7C46C;
+constexpr Address cockpit_tach_off = 0xF7C51E;
+constexpr Address cockpit_fuel_on = 0xF7C48C;
+constexpr Address cockpit_fuel_off = 0xF7C52E;
+constexpr Address fuel_getter = 0x12C25B0;
+constexpr float rpm_to_cockpit = 0.001f;
 constexpr Address physics_vtable = 0x2EB5E18;
 constexpr Address dynamics_to_physics = 0x3A0;
 constexpr Address game_manager = 0x34ABA60;
@@ -36,6 +46,12 @@ const void* switched_off_car;
 std::atomic<const void*> switched_off_physics{};
 std::atomic<std::uint64_t> last_hud{};
 std::atomic<unsigned> suppressed_torque{};
+std::atomic<std::uint64_t> animation_clock{};
+std::atomic<const void*> gauge_car{};
+std::atomic<const void*> gauge_physics{};
+std::atomic<float> parked_fuel{};
+std::atomic<float> shutdown_rpm{};
+HMODULE audio_module;
 bool throttle_logged;
 std::uint64_t last_context_check;
 
@@ -100,6 +116,85 @@ bool set_presentation(const CarSample& car, bool running) {
     }
 }
 
+IgnitionTiming timing() { return IgnitionTiming::unpack(animation_clock.load()); }
+
+void enter_phase(IgnitionPhase phase, std::uint64_t now) {
+    animation_clock.store(IgnitionTiming{phase, now}.pack());
+}
+
+void clear_gauges() {
+    gauge_car.store(nullptr);
+    gauge_physics.store(nullptr);
+    enter_phase(IgnitionPhase::normal, 0);
+}
+
+float read_fuel(const CarSample& car) {
+    __try {
+        const auto vtable = field<Address>(reinterpret_cast<Address>(car.state), 0);
+        const auto getter = field<Address>(vtable, 0x368);
+        if (vtable != base + physics_vtable || getter != base + fuel_getter) return 0.0f;
+        const auto value = reinterpret_cast<float (*)(const void*)>(getter)(car.state);
+        return std::isfinite(value) ? std::clamp(value, 0.0f, 1.0f) : 0.0f;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0.0f;
+    }
+}
+
+void play_cue(int resource) {
+    if (!audio_module ||
+        !PlaySoundW(MAKEINTRESOURCEW(resource), audio_module, SND_RESOURCE | SND_ASYNC | SND_NODEFAULT)) {
+        platform->log(owner, "Ignition sound playback unavailable.");
+    }
+}
+
+void apply_rpm(FH2Context* context, unsigned reg, float units, bool cockpit) {
+    const auto now = GetTickCount64();
+    const auto phase = timing();
+    float rpm;
+    std::memcpy(&rpm, &context->xmm[reg].u32[0], sizeof rpm);
+    switch (phase.phase) {
+    case IgnitionPhase::off:
+        // Keep the native cockpit needle rundown. The HUD uses our own fade.
+        if (cockpit) return;
+        rpm = shutdown_rpm.load() * units * (1.0f - phase.animation(now, shutdown_gauge_ms));
+        break;
+    case IgnitionPhase::cranking:
+        rpm = crank_rpm * units * phase.animation(now, crank_ms);
+        break;
+    case IgnitionPhase::catching: {
+        const auto blend = phase.animation(now, catch_ms);
+        rpm = crank_rpm * units * (1.0f - blend) + rpm * blend;
+        break;
+    }
+    default:
+        return;
+    }
+    std::memcpy(&context->xmm[reg].u32[0], &rpm, sizeof rpm);
+}
+
+void cockpit_tach(FH2Context* context, void*) {
+    if (reinterpret_cast<const void*>(context->rbx) == gauge_car.load()) {
+        apply_rpm(context, 1, rpm_to_cockpit, true);
+    }
+}
+
+void cockpit_fuel(FH2Context* context, void*) {
+    if (reinterpret_cast<const void*>(context->rbx) != gauge_car.load()) return;
+    const auto now = GetTickCount64();
+    const auto phase = timing();
+    float fuel;
+    if (phase.phase == IgnitionPhase::off) {
+        fuel = parked_fuel.load() * (1.0f - phase.animation(now, shutdown_gauge_ms));
+    } else if (phase.phase == IgnitionPhase::cranking) {
+        fuel = parked_fuel.load() * phase.animation(now, crank_ms);
+    } else if (phase.phase == IgnitionPhase::catching) {
+        fuel = parked_fuel.load();
+    } else {
+        return;
+    }
+    std::memcpy(&context->xmm[1].u32[0], &fuel, sizeof fuel);
+}
+
 bool lease_active(const void* physics) {
     return physics && switched_off_physics.load() == physics &&
            GetTickCount64() - last_hud.load() <= hud_timeout_ms &&
@@ -117,8 +212,8 @@ float filter_torque(void* dynamics) {
 }
 
 void filter_tachometer(FH2Context* context, void*) {
-    if (lease_active(reinterpret_cast<const void*>(context->rsi))) {
-        context->xmm[0].u32[0] = 0;
+    if (reinterpret_cast<const void*>(context->rsi) == gauge_physics.load()) {
+        apply_rpm(context, 0, 1.0f, false);
     }
 }
 
@@ -128,6 +223,7 @@ void clear_lease(const CarSample* current, const char* message) {
         set_presentation(*current, true);
     }
     switched_off_car = nullptr;
+    clear_gauges();
     platform->log(owner, message);
 }
 
@@ -153,15 +249,38 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
     owner = mod;
     base = reinterpret_cast<Address>(game_base);
     if (!signatures_match()) return false;
-    auto* torque_hook = platform->hook_function(owner, "Engine Control: drivetrain torque",
-                                                reinterpret_cast<void*>(base + engine_torque),
-                                                reinterpret_cast<void*>(filter_torque), &original_torque);
-    auto* tach_hook = platform->hook_instruction(owner, "Engine Control: tachometer RPM",
-                                                 reinterpret_cast<void*>(base + display_rpm),
-                                                 filter_tachometer, nullptr);
-    if (!torque_hook || !tach_hook || !platform->enable_hooks(owner, torque_hook)) return false;
-    if (!platform->enable_hooks(owner, tach_hook)) {
-        platform->disable_hooks(owner, torque_hook);
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&audio_module), &audio_module);
+    struct GaugeHook {
+        Address address;
+        const char* name;
+        FH2InstructionFn callback;
+    };
+    constexpr GaugeHook gauges[]{
+        {display_rpm, "Engine Control: HUD tachometer", filter_tachometer},
+        {cockpit_tach_on, "Engine Control: cockpit tachometer running", cockpit_tach},
+        {cockpit_tach_off, "Engine Control: cockpit tachometer parked", cockpit_tach},
+        {cockpit_fuel_on, "Engine Control: cockpit fuel running", cockpit_fuel},
+        {cockpit_fuel_off, "Engine Control: cockpit fuel parked", cockpit_fuel},
+    };
+    FH2Hook* hooks[1 + sizeof gauges / sizeof *gauges]{};
+    hooks[0] = platform->hook_function(owner, "Engine Control: drivetrain torque",
+                                       reinterpret_cast<void*>(base + engine_torque),
+                                       reinterpret_cast<void*>(filter_torque), &original_torque);
+    unsigned count = 1;
+    for (const auto& gauge : gauges) {
+        hooks[count++] = platform->hook_instruction(owner, gauge.name,
+            reinterpret_cast<void*>(base + gauge.address), gauge.callback, nullptr);
+    }
+    for (const auto* hook : hooks) {
+        if (!hook) return false;
+    }
+    unsigned enabled = 0;
+    while (enabled < count && platform->enable_hooks(owner, hooks[enabled])) {
+        ++enabled;
+    }
+    if (enabled < count) {
+        while (enabled > 0) platform->disable_hooks(owner, hooks[--enabled]);
         return false;
     }
     available = true;
@@ -176,7 +295,17 @@ EngineControlIgnition state() {
     return car.presentation_engine ? ignition_on : ignition_off;
 }
 
+const char* transition_label() {
+    const auto now = GetTickCount64();
+    const auto phase = timing();
+    if (phase.phase == IgnitionPhase::cranking) return "Starting Engine...";
+    if (phase.phase == IgnitionPhase::off && !phase.can_start(now)) return "Engine Off - Please wait";
+    if (phase.phase == IgnitionPhase::catching && phase.elapsed(now) < catch_ms) return "Engine On";
+    return nullptr;
+}
+
 bool can_toggle() {
+    if (transition_label()) return false;
     CarSample car{};
     return available && !platform->playing_online() &&
            sample_local_car(reinterpret_cast<const void*>(base), car) &&
@@ -189,33 +318,51 @@ bool set(bool running) {
         !sample_local_car(reinterpret_cast<const void*>(base), car) ||
         std::abs(car.speed) > stationary_speed || !free_roam(car)) return false;
 
-    if (!set_presentation(car, running)) return false;
+    const auto now = GetTickCount64();
+    const auto phase = timing();
     if (running) {
-        switched_off_physics.store(nullptr);
-        switched_off_car = nullptr;
-        platform->log(owner, "Ignition started; native drivetrain torque restored.");
-    } else {
-        const auto now = GetTickCount64();
-        switched_off_car = car.car;
-        last_context_check = now;
-        last_hud.store(now);
-        suppressed_torque.store(0);
-        throttle_logged = false;
-        switched_off_physics.store(car.state);
-        platform->log(owner, "Ignition stopped; native drivetrain torque suppressed.");
+        if (!phase.can_start(now) || car.car != switched_off_car ||
+            car.state != switched_off_physics.load() || car.presentation_engine) return false;
+        enter_phase(IgnitionPhase::cranking, now);
+        play_cue(ID_IGNITION_START);
+        platform->log(owner, "Ignition cranking; drivetrain torque remains suppressed.");
+        return true;
     }
+
+    if (!car.presentation_engine || (phase.phase == IgnitionPhase::catching && phase.elapsed(now) < catch_ms) ||
+        !set_presentation(car, false)) return false;
+    switched_off_car = car.car;
+    last_context_check = now;
+    last_hud.store(now);
+    suppressed_torque.store(0);
+    throttle_logged = false;
+    parked_fuel.store(read_fuel(car));
+    shutdown_rpm.store(car.rpm);
+    enter_phase(IgnitionPhase::off, now);
+    gauge_car.store(car.car);
+    gauge_physics.store(car.state);
+    switched_off_physics.store(car.state);
+    play_cue(ID_IGNITION_STOP);
+    platform->log(owner, "Ignition stopped; native drivetrain torque suppressed. Restart locked for 1500 ms.");
     return true;
 }
 
-bool needs_hud_sample() { return switched_off_car != nullptr; }
+bool needs_hud_sample() { return gauge_car.load() != nullptr; }
 
 void observe_hud(const CarSample* sample) {
-    if (!switched_off_car || !sample) return;
+    if (!sample) return;
+    const auto now = GetTickCount64();
+    const auto phase = timing();
+    if (phase.phase == IgnitionPhase::catching) {
+        if (sample->car != gauge_car.load() || sample->state != gauge_physics.load() ||
+            phase.elapsed(now) >= catch_ms || platform->playing_online()) clear_gauges();
+        return;
+    }
+    if (!switched_off_car) return;
     if (sample->car != switched_off_car || sample->state != switched_off_physics.load()) {
         clear_lease(sample, "Ignition reset after the HUD car changed.");
         return;
     }
-    const auto now = GetTickCount64();
     if (sample->presentation_engine || platform->playing_online() ||
         now - last_hud.load() > hud_timeout_ms) {
         clear_lease(sample, "Ignition reset after the native car or driving context changed.");
@@ -229,6 +376,22 @@ void observe_hud(const CarSample* sample) {
         }
     }
     last_hud.store(now);
+    if (phase.crank_complete(now)) {
+        if (std::abs(sample->speed) > stationary_speed || !free_roam(*sample) ||
+            !set_presentation(*sample, true)) {
+            enter_phase(IgnitionPhase::off, now);
+            platform->log(owner, "Ignition start cancelled; the car must stay stationary in free roam.");
+            return;
+        }
+        enter_phase(IgnitionPhase::catching, now);
+        switched_off_physics.store(nullptr);
+        switched_off_car = nullptr;
+        char line[128];
+        std::snprintf(line, sizeof line, "Ignition started after %llu ms of cranking; drivetrain torque restored.",
+                      static_cast<unsigned long long>(phase.elapsed(now)));
+        platform->log(owner, line);
+        return;
+    }
     if (!throttle_logged && sample->throttle >= 0.2f) {
         throttle_logged = true;
         char line[160];
