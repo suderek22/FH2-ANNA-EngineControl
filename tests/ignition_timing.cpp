@@ -10,6 +10,11 @@ int main() {
 
     constexpr IgnitionTiming crank{IgnitionPhase::cranking, 2500};
     static_assert(!crank.can_start(5000) && !crank.crank_complete(3149) && crank.crank_complete(3150));
+    static_assert(!crank.should_prime_idle(5000, 0));
+    static_assert(!off.should_prime_idle(5000, 1000));
+    static_assert(!crank.should_prime_idle(2636, 437) && crank.should_prime_idle(2637, 437));
+    static_assert(!crank.should_prime_idle(2899, 1000) && crank.should_prime_idle(2900, 1000));
+    static_assert(crank.should_prime_idle(2900, 1000) && !crank.crank_complete(2900));
     constexpr auto encoded = IgnitionTiming::unpack(crank.pack());
     static_assert(encoded.phase == crank.phase && encoded.since == crank.since);
 

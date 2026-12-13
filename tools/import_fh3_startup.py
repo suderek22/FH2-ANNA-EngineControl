@@ -3,7 +3,7 @@ import argparse
 import csv
 import hashlib
 from pathlib import Path
-import shutil
+import struct
 import subprocess
 import tempfile
 import wave
@@ -12,6 +12,25 @@ import wave
 BANK_SHA256 = "139cafee5f73a8df26bd4f594520e5d73c1ef70abaade933fbc42bd888f0f7ee"
 CATALOG = Path(__file__).with_name("fh3_startup_profiles.csv")
 OUTPUT = Path("fh2-mods/FH2ANNAEngineControl")
+
+
+def audible_end_ms(sound):
+    """Estimate the audible tail in 10 ms RMS windows without modifying the clip."""
+    rate = sound.getframerate()
+    step = rate // 100
+    levels = []
+    end_frame = 0
+    while raw := sound.readframes(step):
+        samples = [sample for (sample,) in struct.iter_unpack("<h", raw)]
+        end_frame += len(samples) // sound.getnchannels()
+        energy = sum(sample * sample for sample in samples) / len(samples)
+        levels.append((end_frame, energy))
+    if not levels:
+        return 0
+    peak = max(energy for _, energy in levels)
+    threshold = max(64 * 64, peak * 0.0064)
+    audible_frame = next((frame for frame, energy in reversed(levels) if energy >= threshold), end_frame)
+    return round(audible_frame * 1000 / rate)
 
 
 def main():
@@ -26,7 +45,10 @@ def main():
         parser.error("The FH3 bank fingerprint differs from the verified Opus 1.0.125.0 bank.")
 
     with CATALOG.open(newline="") as file:
-        streams = [int(row["stream"]) for row in csv.DictReader(file)]
+        reader = csv.DictReader(file)
+        rows = list(reader)
+        fields = reader.fieldnames + ["audible_end_ms"]
+    streams = [int(row["stream"]) for row in rows]
     if len(set(streams)) != len(streams) or len(streams) < 24:
         raise ValueError("The starter catalog needs at least 24 distinct streams.")
 
@@ -34,7 +56,7 @@ def main():
     destination.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination) as temp:
         staging = Path(temp)
-        for stream in streams:
+        for row, stream in zip(rows, streams):
             decoded = staging / f"startup-{stream:03d}.wav"
             subprocess.run(
                 [str(args.vgmstream.resolve()), "-s", str(stream), "-i",
@@ -46,7 +68,11 @@ def main():
                 if (sound.getnchannels() not in (1, 2) or sound.getsampwidth() != 2 or
                         not 0.1 <= sound.getnframes() / sound.getframerate() <= 6):
                     raise ValueError(f"Unexpected audio format for stream {stream}.")
-        shutil.copyfile(CATALOG, staging / "profiles.csv")
+                row["audible_end_ms"] = audible_end_ms(sound)
+        with (staging / "profiles.csv").open("w", newline="") as file:
+            manifest = csv.DictWriter(file, fields)
+            manifest.writeheader()
+            manifest.writerows(rows)
         for stream in streams:
             clip = f"startup-{stream:03d}.wav"
             (staging / clip).replace(destination / clip)

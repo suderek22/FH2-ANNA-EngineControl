@@ -9,6 +9,9 @@ enum class IgnitionPhase : std::uint64_t { normal, off, cranking, catching };
 
 constexpr std::uint64_t restart_lockout_ms = 1500;
 constexpr std::uint64_t crank_ms = 650;
+constexpr std::uint64_t idle_overlap_ms = 300;
+constexpr std::uint64_t earliest_idle_prime_ms = 130;
+constexpr std::uint64_t latest_idle_prime_ms = 400;
 constexpr std::uint64_t catch_ms = 350;
 constexpr std::uint64_t shutdown_gauge_ms = 600;
 constexpr float crank_rpm = 220.0f;
@@ -33,6 +36,13 @@ struct IgnitionTiming {
 
     constexpr bool crank_complete(std::uint64_t now) const {
         return phase == IgnitionPhase::cranking && elapsed(now) >= crank_ms;
+    }
+
+    constexpr bool should_prime_idle(std::uint64_t now, std::uint64_t cue_end_ms) const {
+        if (phase != IgnitionPhase::cranking || cue_end_ms == 0) return false;
+        const auto desired = cue_end_ms > idle_overlap_ms ? cue_end_ms - idle_overlap_ms : 0;
+        const auto start = std::clamp(desired, earliest_idle_prime_ms, latest_idle_prime_ms);
+        return elapsed(now) >= start;
     }
 
     float animation(std::uint64_t now, std::uint64_t duration) const {

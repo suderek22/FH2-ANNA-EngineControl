@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -17,6 +18,7 @@ struct EngineTraits {
 struct StarterProfile {
     int stream;
     EngineTraits engine;
+    std::uint64_t audible_end_ms = 1000;
 };
 
 inline bool valid_traits(const EngineTraits& traits) {

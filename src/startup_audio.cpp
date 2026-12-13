@@ -238,6 +238,11 @@ void install(const FH2ModApi* api, FH2Mod* mod, void* game_base, const wchar_t* 
                         &profile.engine.displacement_cc, &profile.engine.year, &rotary) != 5 ||
             profile.stream < 1 || profile.stream > 999 || (rotary != 0 && rotary != 1)) continue;
         profile.engine.rotary = rotary != 0;
+        const auto duration_separator = line.rfind(',');
+        unsigned audible_end;
+        if (duration_separator != std::string::npos &&
+            std::sscanf(line.c_str() + duration_separator + 1, "%u", &audible_end) == 1 &&
+            audible_end >= 100 && audible_end <= 6000) profile.audible_end_ms = audible_end;
         if (valid_traits(profile.engine) && file_exists(cue_file(profile.stream))) catalog.push_back(profile);
     }
     char status[96];
@@ -252,18 +257,18 @@ void observe(const CarSample* sample) {
     if (sample) refresh(*sample, false);
 }
 
-void play(const CarSample& car) {
+std::uint64_t play(const CarSample& car) {
     refresh(car, true);
-    if (platform && selection.cue) {
-        const auto path = cue_file(selection.cue->stream);
-        if (!PlaySoundW(path.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT)) {
-            platform->log(owner, "Selected local starter WAV could not be played.");
-        } else {
-            char line[80];
-            std::snprintf(line, sizeof line, "Playing starter cue %03d.", selection.cue->stream);
-            platform->log(owner, line);
-        }
+    if (!platform || !selection.cue) return 0;
+    const auto path = cue_file(selection.cue->stream);
+    if (!PlaySoundW(path.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT)) {
+        platform->log(owner, "Selected local starter WAV could not be played.");
+        return 0;
     }
+    char line[80];
+    std::snprintf(line, sizeof line, "Playing starter cue %03d.", selection.cue->stream);
+    platform->log(owner, line);
+    return selection.cue->audible_end_ms;
 }
 
 } // namespace engine_control::startup_audio

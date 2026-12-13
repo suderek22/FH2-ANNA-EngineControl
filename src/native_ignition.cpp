@@ -56,6 +56,8 @@ std::atomic<float> shutdown_rpm{};
 HMODULE audio_module;
 
 bool throttle_logged;
+bool idle_primed;
+std::uint64_t starter_cue_end_ms;
 std::uint64_t last_context_check;
 
 struct ContextRef {
@@ -236,6 +238,8 @@ void clear_lease(const CarSample* current, const char* message) {
         set_presentation(*current, true);
     }
     switched_off_car = nullptr;
+    idle_primed = false;
+    starter_cue_end_ms = 0;
     clear_gauges();
     platform->log(owner, message);
 }
@@ -305,6 +309,7 @@ EngineControlIgnition state() {
     if (!available || !sample_local_car(reinterpret_cast<const void*>(base), car)) {
         return ignition_unavailable;
     }
+    if (car.car == switched_off_car && timing().phase == IgnitionPhase::cranking) return ignition_off;
     return car.presentation_engine ? ignition_on : ignition_off;
 }
 
@@ -337,7 +342,7 @@ bool set(bool running) {
         if (!phase.can_start(now) || car.car != switched_off_car ||
             car.state != switched_off_physics.load() || car.presentation_engine) return false;
         enter_phase(IgnitionPhase::cranking, now);
-        startup_audio::play(car);
+        starter_cue_end_ms = startup_audio::play(car);
         platform->log(owner, "Ignition cranking; drivetrain torque remains suppressed.");
         return true;
     }
@@ -349,6 +354,8 @@ bool set(bool running) {
     last_hud.store(now);
     suppressed_torque.store(0);
     throttle_logged = false;
+    idle_primed = false;
+    starter_cue_end_ms = 0;
     parked_fuel.store(read_fuel(car));
     shutdown_rpm.store(car.rpm);
     enter_phase(IgnitionPhase::off, now);
@@ -376,7 +383,7 @@ void observe_hud(const CarSample* sample) {
         clear_lease(sample, "Ignition reset after the HUD car changed.");
         return;
     }
-    if (sample->presentation_engine || platform->playing_online() ||
+    if ((sample->presentation_engine && !idle_primed) || platform->playing_online() ||
         now - last_hud.load() > hud_timeout_ms) {
         clear_lease(sample, "Ignition reset after the native car or driving context changed.");
         return;
@@ -391,7 +398,10 @@ void observe_hud(const CarSample* sample) {
     last_hud.store(now);
     if (phase.crank_complete(now)) {
         if (std::abs(sample->speed) > stationary_speed || !free_roam(*sample) ||
-            !set_presentation(*sample, true)) {
+            (!sample->presentation_engine && !set_presentation(*sample, true))) {
+            if (idle_primed) set_presentation(*sample, false);
+            idle_primed = false;
+            starter_cue_end_ms = 0;
             enter_phase(IgnitionPhase::off, now);
             platform->log(owner, "Ignition start cancelled; the car must stay stationary in free roam.");
             return;
@@ -399,11 +409,28 @@ void observe_hud(const CarSample* sample) {
         enter_phase(IgnitionPhase::catching, now);
         switched_off_physics.store(nullptr);
         switched_off_car = nullptr;
+        idle_primed = false;
+        starter_cue_end_ms = 0;
         char line[128];
         std::snprintf(line, sizeof line, "Ignition started after %llu ms of cranking; drivetrain torque restored.",
                       static_cast<unsigned long long>(phase.elapsed(now)));
         platform->log(owner, line);
         return;
+    }
+    if (!idle_primed && phase.should_prime_idle(now, starter_cue_end_ms) &&
+        std::abs(sample->speed) <= stationary_speed && free_roam(*sample)) {
+        idle_primed = set_presentation(*sample, true);
+        if (idle_primed) {
+            char line[160];
+            std::snprintf(line, sizeof line,
+                          "Native idle audio requested at %llu ms; starter audible to about %llu ms.",
+                          static_cast<unsigned long long>(phase.elapsed(now)),
+                          static_cast<unsigned long long>(starter_cue_end_ms));
+            platform->log(owner, line);
+        } else {
+            // The final start still retries the presentation setter.
+            starter_cue_end_ms = 0;
+        }
     }
     if (!throttle_logged && sample->throttle >= 0.2f) {
         throttle_logged = true;
