@@ -21,7 +21,7 @@ BADGE = f"""<Grid x:Name="EngineControlCruiseBadge" Width="110" Height="25"
                 <Style TargetType="Grid">
                     <Setter Property="HorizontalAlignment" Value="Center"/>
                     <Setter Property="VerticalAlignment" Value="Center"/>
-                    <Setter Property="Margin" Value="40,180,0,0"/>
+                    <Setter Property="Margin" Value="-166,-86,0,0"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{{Binding IsAnalog}}" Value="True">
                             <Setter Property="Margin" Value="40,206,0,0"/>

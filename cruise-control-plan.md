@@ -2,7 +2,7 @@
 
 ## Playtest status
 
-Version 0.5.4 includes the ANNA cruise control, throttle and brake integration, speed-step presets, and selectable shortcut. The shortcut currently shares its button with the game's original action. The optional badge attaches to the native speedometer when the locally prepared control is installed.
+Version 0.5.5 includes the ANNA cruise control, throttle and brake integration, speed-step presets, and selectable shortcut. The shortcut currently shares its button with the game's original action. The optional badge attaches to the native speedometer when the locally prepared control is installed.
 
 ## ANNA controls
 
@@ -33,7 +33,7 @@ Keep the active target separate from the previous saved target. Engaging at the 
 
 ## HUD placement
 
-Display a compact cruise icon under the speedometer, below the ABS, TCS, and STM indicators, with the target speed and `km/h` or `mph` to its right while cruise is active. Show a dim icon without a speed when inactive. Respect the game's HUD visibility and safe area.
+Display a compact cruise icon below ABS, TCS, and STM on the analog speedometer and at the upper-left of the digital speedometer, with the target speed and `km/h` or `mph` to its right while cruise is active. Show a dim icon without a speed when inactive. Respect the game's HUD visibility and safe area.
 
 The implementation adds a badge to a locally prepared `Controls/HUDSpeedometerControl.xaml`. It locates the badge in the native speedometer namescope and updates it on the platform's shared UI tick. The platform retains ownership of its main HUD page. Installers can use NitroSystem's local control as the base to keep its gauge in the same layout. Cruise remains usable through ANNA when the indicator is disabled or unavailable.
 

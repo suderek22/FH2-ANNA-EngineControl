@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(FH2ANNAEngineControl VERSION 0.5.4 LANGUAGES CXX)
+project(FH2ANNAEngineControl VERSION 0.5.5 LANGUAGES CXX)
 
 include(CTest)
 add_library(engine_control_policy INTERFACE)
