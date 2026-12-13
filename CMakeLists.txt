@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(FH2ANNAEngineControl VERSION 0.1.1 LANGUAGES CXX)
+project(FH2ANNAEngineControl VERSION 0.1.2 LANGUAGES CXX)
 
 include(CTest)
 add_library(engine_control_policy INTERFACE)
@@ -10,6 +10,10 @@ if(BUILD_TESTING)
     add_executable(engine_control_test tests/policy.cpp)
     target_link_libraries(engine_control_test PRIVATE engine_control_policy)
     add_test(NAME engine_control_policy COMMAND engine_control_test)
+
+    add_executable(engine_control_trace_test tests/shift_trace.cpp)
+    target_link_libraries(engine_control_trace_test PRIVATE engine_control_policy)
+    add_test(NAME engine_control_shift_trace COMMAND engine_control_trace_test)
 endif()
 
 option(BUILD_FH2_ADDON "Build the Windows x64 add-on" ${WIN32})

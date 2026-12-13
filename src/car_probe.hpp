@@ -3,6 +3,8 @@
 namespace engine_control {
 
 struct CarSample {
+    const void* car;
+    const void* state;
     float rpm;
     float redline;
     float limiter;
@@ -15,5 +17,8 @@ struct CarSample {
 // For use on the game thread. Calls the local car getters and reads a snapshot.
 bool supports_car_probe(const void* game_base);
 bool sample_local_car(const void* game_base, CarSample& sample);
+
+void* shift_probe_site(void* game_base);
+bool sample_speedometer(const void* hud, const void* state, CarSample& sample);
 
 } // namespace engine_control

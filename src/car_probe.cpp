@@ -18,6 +18,8 @@ constexpr auto local_player = 0x21E0C0;
 constexpr auto get_car = 0x2DA060;
 constexpr auto car_vtable = 0x2C5CB80;
 constexpr auto car_state_getter = 0xF605D0;
+constexpr auto speedometer_update = 0x783E67;
+constexpr auto hud_car = 0xE8;
 constexpr auto rad_per_sec_to_rpm = 9.5492966f;
 
 template<typename T>
@@ -25,11 +27,13 @@ T read(Bytes address, std::uintptr_t offset) {
     return *reinterpret_cast<const T*>(address + offset);
 }
 
-bool read_sample(Bytes car, CarSample& sample) {
+bool read_sample(Bytes car, Bytes expected_state, CarSample& sample) {
     __try {
         const auto state = read<Bytes>(car, 0x4C08);
-        if (!state) return false;
+        if (!state || (expected_state && state != expected_state)) return false;
         sample = {
+            car,
+            state,
             read<float>(state, 0x148) * rad_per_sec_to_rpm,
             read<float>(state, 0x1C8) * rad_per_sec_to_rpm,
             read<float>(state, 0x1CC) * rad_per_sec_to_rpm,
@@ -89,12 +93,34 @@ bool sample_local_car(const void* game_base, CarSample& sample) {
 
         const auto vtable = read<Bytes>(car, 0);
         const auto release = read<ReleaseCar>(vtable, 0x18);
-        sampled = vtable == base + car_vtable && read_sample(car, sample);
+        sampled = vtable == base + car_vtable && read_sample(car, nullptr, sample);
         release(car);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
     return sampled;
+}
+
+void* shift_probe_site(void* game_base) {
+    if (!game_base) return nullptr;
+    auto* site = static_cast<std::uint8_t*>(game_base) + speedometer_update;
+    constexpr std::uint8_t code[]{0x48, 0x8B, 0x9F, 0xE0, 0, 0, 0, 0x48,
+                                  0x8B, 0xC8, 0xFF, 0x92, 0xA0, 1, 0, 0};
+    __try {
+        return std::memcmp(site, code, sizeof code) == 0 ? site : nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+}
+
+bool sample_speedometer(const void* hud, const void* state, CarSample& sample) {
+    if (!hud || !state) return false;
+    __try {
+        const auto car = read<Bytes>(static_cast<Bytes>(hud), hud_car);
+        return car && read_sample(car, static_cast<Bytes>(state), sample);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 
 } // namespace engine_control
