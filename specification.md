@@ -17,7 +17,7 @@ Show the engine state after the game confirms the command. If the command is una
 
 ## Engine start and stop
 
-- Allow starting or stopping a stationary car during active driving. Disable both actions while the car is moving or during loading, cutscenes, or other sequences that take control of the car.
+- Allow stopping only when the car is stationary. Allow starting while stationary or rolling. Disable both actions during loading, cutscenes, or other sequences that take control of the car.
 - Stopping the engine removes propulsion. Pressing the accelerator leaves the engine off until the player selects **Start Engine** or the game reinitializes the car.
 - Starting the engine returns the car to its normal idle state. Subsequent acceleration uses the game's regular inputs and driving assists.
 - Read ignition state from the active car. If the game respawns, resets, or replaces the car, refresh the displayed state from the new driving context.
@@ -45,7 +45,7 @@ If ignition control is unavailable, disable the engine action. If automatic shif
 ## Acceptance criteria
 
 1. With the car stopped, **Stop Engine** changes the displayed state to **Off** and accelerator input produces no engine propulsion. **Start Engine** restores idle and allows the car to drive.
-2. While the car is moving, ignition commands are unavailable and the engine state does not change when opening or interacting with the submenu.
+2. While the car is moving, **Stop Engine** is unavailable. If the engine is already off and the restart delay has elapsed, **Start Engine** restores propulsion while the car is rolling.
 3. On the same car and gear pair, with comparable throttle and load outside stock protection overrides, recorded upshift RPM satisfies Eco < Normal < Sport. A controlled deceleration run shows the same ordering for downshift RPM where the modes are calibrated to differ.
 4. **Normal** reproduces the stock automatic shift schedule under the same test conditions. Test Eco and Sport on cars with different RPM ranges and verify that neither mode causes persistent gear hunting or invalid shifts.
 5. Selecting any mode in Manual or Manual with Clutch leaves manual shifting and clutch behavior unaffected. Switching back to Automatic applies the selected mode.

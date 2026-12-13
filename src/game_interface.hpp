@@ -15,7 +15,7 @@ struct EngineControlGame {
     uint32_t size;
     EngineControlIgnition (*ignition)();
     int (*can_toggle_ignition)();
-    // Revalidate the context and stationary state before requesting a change.
+    // Revalidate the driving context and require a stationary car for shutdown.
     int (*set_ignition)(int on);
     EngineControlTransmission (*transmission)();
 };

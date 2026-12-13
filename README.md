@@ -4,15 +4,15 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.2.9 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
+Version 0.2.10 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.9 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.10 and credits suderek in its version properties.
 
 ## Ignition playtest
 
-With the driving HUD enabled, stop on level ground in offline free roam. Open **ANNA > Car > Engine Control > Engine On - Stop Engine**. The tachometer goes to zero and the local car receives zero engine torque. The car can still roll on a slope. Wait 1.5 seconds after shutdown, then select **Engine Off - Start Engine**. The starter sound and gauge animation run during a 650 ms cranking phase. FH2 starts its native engine audio while the recorded starter is still playing. Torque returns when the engine catches. The add-on releases the torque override if the local car or driving context changes.
+With the driving HUD enabled, stop on level ground in offline free roam. Open **ANNA > Car > Engine Control > Engine On - Stop Engine**. The tachometer goes to zero and the local car receives zero engine torque. The car can still roll on a slope. Wait 1.5 seconds after shutdown, then select **Engine Off - Start Engine**. You can start the engine while the car is rolling. The starter sound and gauge animation run during a 650 ms cranking phase. FH2 starts its native engine audio while the recorded starter is still playing. Torque returns when the engine catches. The add-on releases the torque override if the local car or driving context changes.
 
-Cockpit information displays wired to the native ignition flag turn off until the engine catches. The cockpit tachometer eases up from cranking speed to live RPM on startup. The fuel needle fades down on shutdown and rises during cranking. The shutdown cue is embedded. The starter cue comes from the local FH3 sound library when the installed engine can be matched. It suppresses the engine torque fed into the drivetrain while the engine is off and leaves the internal physics simulation running. The platform log records the commands and the first accelerator sample while off, including the number of torque calculations intercepted.
+Cockpit information displays wired to the native ignition flag turn off until the engine catches. The cockpit tachometer eases up from cranking speed to live RPM on startup. The fuel needle fades down on shutdown and rises during cranking. The starter cue comes from the local FH3 sound library when the installed engine can be matched. It suppresses the engine torque fed into the drivetrain while the engine is off and leaves the internal physics simulation running. The platform log records the commands and the first accelerator sample while off, including the number of torque calculations intercepted.
 
 ### FH3 Forzavista startup sound
 
@@ -58,6 +58,6 @@ The install step writes `dist/fh2-mods/FH2ANNAEngineControl.dll`. The add-on tar
 
 ## Game adapter
 
-The two versioned platform interfaces are declared in [game_interface.hpp](src/game_interface.hpp). The adapter publishes the game interface by the end of its initialization. ANNA calls it on the game thread to read the active car, check whether ignition can change, and request a change. The adapter must recheck the stationary and active driving conditions when executing the command.
+The two versioned platform interfaces are declared in [game_interface.hpp](src/game_interface.hpp). The adapter publishes the game interface by the end of its initialization. ANNA calls it on the game thread to read the active car, check whether ignition can change, and request a change. The adapter must recheck the active driving context for either command and require the car to be stationary for shutdown.
 
 The adapter calls the policy interface at ordinary automatic shift decisions with the current stock RPM thresholds. It retains responsibility for stock kickdown, protection rules, and other special decisions. The initial Eco and Sport offset is 10% of the usable RPM range, limited to keep both thresholds in range and preserve their separation. This value needs in-game calibration. Normal and manual transmission paths preserve the original thresholds.

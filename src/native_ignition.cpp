@@ -1,6 +1,5 @@
 #include "native_ignition.hpp"
 #include "fh2mod.h"
-#include "audio_resources.h"
 #include "ignition_timing.hpp"
 #include "startup_audio.hpp"
 
@@ -12,7 +11,6 @@
 #include <cstring>
 #include <filesystem>
 #include <windows.h>
-#include <mmsystem.h>
 
 namespace engine_control::native_ignition {
 namespace {
@@ -56,7 +54,6 @@ std::atomic<const void*> gauge_physics{};
 std::atomic<float> parked_fuel{};
 std::atomic<float> shutdown_rpm{};
 std::atomic<bool> idle_requested{};
-HMODULE audio_module;
 
 bool throttle_logged;
 std::uint64_t starter_cue_end_ms;
@@ -139,20 +136,14 @@ float read_fuel(const CarSample& car) {
 }
 
 void load_audio_paths(void* game_base) {
+    HMODULE module;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(&audio_module), &audio_module)) return;
+                            reinterpret_cast<LPCWSTR>(&base), &module)) return;
     wchar_t path[32768];
-    const auto length = GetModuleFileNameW(audio_module, path, ARRAYSIZE(path));
+    const auto length = GetModuleFileNameW(module, path, ARRAYSIZE(path));
     if (length == 0 || length >= ARRAYSIZE(path)) return;
     const auto directory = std::filesystem::path(path).parent_path() / L"FH2ANNAEngineControl";
     startup_audio::install(platform, owner, game_base, directory.c_str());
-}
-
-void play_shutdown() {
-    if (!audio_module ||
-        !PlaySoundW(MAKEINTRESOURCEW(ID_IGNITION_STOP), audio_module, SND_RESOURCE | SND_ASYNC | SND_NODEFAULT)) {
-        platform->log(owner, "Ignition shutdown sound playback unavailable.");
-    }
 }
 
 void apply_rpm(FH2Context* context, unsigned reg, float units) {
@@ -355,18 +346,22 @@ const char* transition_label() {
 }
 
 bool can_toggle() {
-    if (transition_label()) return false;
+    if (!available || transition_label() || platform->playing_online()) return false;
     CarSample car{};
-    return available && !platform->playing_online() &&
-           sample_local_car(reinterpret_cast<const void*>(base), car) &&
-           std::abs(car.speed) <= stationary_speed && free_roam(car);
+    if (!sample_local_car(reinterpret_cast<const void*>(base), car) ||
+        !car.presentation_engine || !free_roam(car)) return false;
+    if (switched_off_car) {
+        return car.car == switched_off_car && car.state == switched_off_physics.load() &&
+               timing().can_start(GetTickCount64());
+    }
+    return std::abs(car.speed) <= stationary_speed;
 }
 
 bool set(bool running) {
     CarSample car{};
     if (!available || platform->playing_online() ||
         !sample_local_car(reinterpret_cast<const void*>(base), car) ||
-        std::abs(car.speed) > stationary_speed || !free_roam(car)) return false;
+        !free_roam(car)) return false;
 
     const auto now = GetTickCount64();
     const auto phase = timing();
@@ -379,7 +374,7 @@ bool set(bool running) {
         return true;
     }
 
-    if (!car.presentation_engine || switched_off_car ||
+    if (!car.presentation_engine || switched_off_car || std::abs(car.speed) > stationary_speed ||
         (phase.phase == IgnitionPhase::catching && phase.elapsed(now) < catch_ms)) return false;
     switched_off_car = car.car;
     last_context_check = now;
@@ -394,7 +389,6 @@ bool set(bool running) {
     gauge_car.store(car.car);
     gauge_physics.store(car.state);
     switched_off_physics.store(car.state);
-    play_shutdown();
     platform->log(owner, "Ignition stopped; native drivetrain torque suppressed. Restart locked for 1500 ms.");
     return true;
 }
@@ -431,11 +425,11 @@ void observe_hud(const CarSample* sample) {
     }
     last_hud.store(now);
     if (phase.crank_complete(now)) {
-        if (std::abs(sample->speed) > stationary_speed || !free_roam(*sample)) {
+        if (!free_roam(*sample)) {
             idle_requested.store(false);
             starter_cue_end_ms = 0;
             enter_phase(IgnitionPhase::off, now);
-            platform->log(owner, "Ignition start cancelled; the car must stay stationary in free roam.");
+            platform->log(owner, "Ignition start cancelled; the car must stay in offline free roam.");
             return;
         }
         idle_requested.store(true);
@@ -450,7 +444,7 @@ void observe_hud(const CarSample* sample) {
         return;
     }
     if (!idle_requested.load() && phase.should_prime_idle(now, starter_cue_end_ms) &&
-        std::abs(sample->speed) <= stationary_speed && free_roam(*sample)) {
+        free_roam(*sample)) {
         idle_requested.store(true);
         char line[160];
         std::snprintf(line, sizeof line,
