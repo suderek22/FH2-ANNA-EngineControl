@@ -4,9 +4,9 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.5.3 adds an optional cruise icon and set-speed display to the native speedometer.
+Version 0.5.4 places the cruise icon and set speed below the speedometer.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.5.3 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.5.4 and credits suderek in its version properties.
 
 ## Automatic shift modes
 
@@ -44,7 +44,7 @@ In offline free roam, open **ANNA > Car > Engine Control > Cruise Control** whil
 
 ### Cruise HUD indicator
 
-Use **Cruise HUD indicator** on the mod's **YOUR MODS** page. The icon is dim when cruise is off. When cruise is active, it lights up and shows the set speed in the speedometer's units.
+Use **Cruise HUD indicator** on the mod's **YOUR MODS** page. The icon sits below the speedometer. It is light grey when cruise is off. When cruise is active, it lights up and shows the set speed in the speedometer's units.
 
 Prepare the local speedometer control once before launching Azimuth. Run `tools/install_cruise_hud.py` with your local FH2 `Mount/media/UI.zip` and Azimuth folder. If NitroSystem is enabled, also pass `--nitro-dll` with the local `fh2-mods/FnFNitro.dll` so the prepared control includes its gauge. Repeat when changing the NitroSystem installation. Cruise remains usable through ANNA when the local control is absent.
 
