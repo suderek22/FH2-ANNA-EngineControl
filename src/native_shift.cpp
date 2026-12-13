@@ -15,7 +15,6 @@ constexpr Address gear_count = 0xE5C;
 constexpr Address shift_table = 0xE60;
 constexpr Address downshift_branch = 0x12ECBED;
 constexpr Address upshift_branch = 0x12ECC0E;
-constexpr auto radians_to_rpm = 9.5492966f;
 constexpr std::uint64_t hud_timeout_ms = 750;
 
 std::atomic<bool> enabled{};
@@ -130,22 +129,6 @@ void observe_hud(const CarSample* sample) {
 EngineControlTransmission transmission() {
     return GetTickCount64() - last_hud.load() <= hud_timeout_ms ?
            local_transmission.load() : transmission_unavailable;
-}
-
-bool trace_thresholds(const CarSample& sample, int gear, ShiftPoints& stock, ShiftPoints& adjusted) {
-    if (transmission() != transmission_automatic) return false;
-    const auto dynamics = dynamics_for(sample);
-    __try {
-        if (dynamics != local_dynamics.load() ||
-            !read_thresholds(dynamics, static_cast<unsigned>(gear), stock)) return false;
-        stock.upshift *= radians_to_rpm;
-        stock.downshift *= radians_to_rpm;
-        const auto scale = shift_scale(mode->load());
-        adjusted = {stock.upshift * scale, stock.downshift * scale};
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
 }
 
 } // namespace engine_control::native_shift

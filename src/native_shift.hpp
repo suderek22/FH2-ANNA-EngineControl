@@ -15,6 +15,5 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base, const std::atom
 bool needs_hud_sample();
 void observe_hud(const CarSample* sample);
 EngineControlTransmission transmission();
-bool trace_thresholds(const CarSample& sample, int gear, ShiftPoints& stock, ShiftPoints& adjusted);
 
 } // namespace engine_control::native_shift

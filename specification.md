@@ -34,7 +34,7 @@ Show the engine state after the game confirms the command. If the command is una
 - Scale the stock thresholds for each gear and driving condition. Verify that adjacent gears do not repeatedly shift back and forth during ordinary driving.
 - Apply a new mode on the next automatic shift decision. Selecting a mode does not directly command a gear change.
 - With Manual or Manual with Clutch selected, the drive mode has no effect on shifting, clutch behavior, or existing transmission assists. Remember the selection and apply it when the player switches to Automatic.
-- Default to **Normal** when the add-on loads. Keep the selected mode during the session, including after car changes. Apply it only when compatible automatic shift control is available for the active car.
+- Default to **Sport** when the add-on loads. Keep the selected mode during the session, including after car changes. Apply it only when compatible automatic shift control is available for the active car.
 
 ## FH2-ANNA integration
 

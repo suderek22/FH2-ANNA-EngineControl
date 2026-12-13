@@ -5,11 +5,9 @@
 #include "native_ignition.hpp"
 #include "native_shift.hpp"
 #include "policy.hpp"
-#include "shift_trace.hpp"
 #include "startup_audio.hpp"
 
 #include <atomic>
-#include <cstdio>
 #include <windows.h>
 
 namespace {
@@ -18,15 +16,9 @@ using engine_control::Mode;
 
 const FH2ModApi* platform;
 FH2Mod* mod;
-const void* probe_base;
 const EngineControlGame* game;
-std::atomic<Mode> drive_mode{Mode::normal};
+std::atomic<Mode> drive_mode{Mode::sport};
 bool ignition_failed;
-constexpr std::uint64_t trace_duration_ms = 30000;
-std::uint64_t trace_started;
-const void* trace_car;
-const void* trace_state;
-engine_control::ShiftTrace shift_trace;
 
 struct ModeRow {
     Mode mode;
@@ -115,58 +107,8 @@ void select_mode(void* user, const char*) {
     }
 }
 
-void record_sample(void*, const char*) {
-    engine_control::CarSample sample{};
-    if (!engine_control::sample_local_car(probe_base, sample)) {
-        platform->log(mod, "Car sample unavailable.");
-        return;
-    }
-    char line[256];
-    std::snprintf(line, sizeof line,
-                  "Car sample: RPM %.0f, redline %.0f, limiter %.0f, speed %.2f m/s, "
-                  "throttle %.3f, gear raw %d, engine presentation raw %u, profile shifting raw %d.",
-                  sample.rpm, sample.redline, sample.limiter, sample.speed,
-                  sample.throttle, sample.gear, sample.presentation_engine,
-                  engine_control::read_profile_shifting(probe_base));
-    platform->log(mod, line);
-}
-
-void stop_trace(const char* message) {
-    trace_car = nullptr;
-    trace_state = nullptr;
-    shift_trace.reset();
-    platform->log(mod, message);
-}
-
-void toggle_trace(void*, const char*) {
-    if (trace_car && GetTickCount64() - trace_started < trace_duration_ms) {
-        stop_trace("Shift trace stopped.");
-        return;
-    }
-    engine_control::CarSample sample{};
-    if (!engine_control::sample_local_car(probe_base, sample)) {
-        stop_trace("Shift trace unavailable without an active local car.");
-        return;
-    }
-    shift_trace.reset();
-    trace_car = sample.car;
-    trace_state = sample.state;
-    trace_started = GetTickCount64();
-    char line[256];
-    std::snprintf(line, sizeof line,
-                  "Shift trace started for 30 seconds: profile shifting raw %d, "
-                  "redline %.0f RPM, limiter %.0f RPM.",
-                  engine_control::read_profile_shifting(probe_base), sample.redline, sample.limiter);
-    platform->log(mod, line);
-}
-
-const char* trace_label(void*, const char*) {
-    return trace_car && GetTickCount64() - trace_started < trace_duration_ms ?
-           "Stop Shift Trace" : "Record Shift Trace (30 s)";
-}
-
-void observe_shift(FH2Context* context, void*) {
-    if (!trace_car && !engine_control::native_shift::needs_hud_sample() &&
+void observe_driving(FH2Context* context, void*) {
+    if (!engine_control::native_shift::needs_hud_sample() &&
         !engine_control::native_ignition::needs_hud_sample() &&
         !engine_control::startup_audio::needs_hud_sample()) return;
     engine_control::CarSample sample{};
@@ -175,38 +117,6 @@ void observe_shift(FH2Context* context, void*) {
     engine_control::native_shift::observe_hud(sampled ? &sample : nullptr);
     engine_control::native_ignition::observe_hud(sampled ? &sample : nullptr);
     engine_control::startup_audio::observe(sampled ? &sample : nullptr);
-    if (!trace_car) return;
-    const auto now = GetTickCount64();
-    if (now - trace_started >= trace_duration_ms) {
-        stop_trace("Shift trace finished.");
-        return;
-    }
-    if (!sampled) {
-        shift_trace.reset();
-        return;
-    }
-    if (sample.car != trace_car || sample.state != trace_state) {
-        stop_trace("Shift trace stopped because the HUD car changed.");
-        return;
-    }
-    engine_control::ShiftFrame previous{};
-    if (!shift_trace.observe({now, sample.rpm, sample.speed, sample.throttle, sample.gear},
-                             previous)) return;
-    char line[256];
-    std::snprintf(line, sizeof line,
-                  "Shift trace: raw gear %d -> %d, RPM %.0f -> %.0f, speed %.2f -> %.2f m/s, "
-                  "throttle %.3f -> %.3f, gap %llu ms.",
-                  previous.gear, sample.gear, previous.rpm, sample.rpm, previous.speed,
-                  sample.speed, previous.throttle, sample.throttle,
-                  static_cast<unsigned long long>(now - previous.time));
-    platform->log(mod, line);
-    engine_control::ShiftPoints stock{}, applied{};
-    if (engine_control::native_shift::trace_thresholds(sample, previous.gear, stock, applied)) {
-        std::snprintf(line, sizeof line, "Automatic thresholds for gear %d: up %.0f -> %.0f RPM, "
-                      "down %.0f -> %.0f RPM.", previous.gear, stock.upshift, applied.upshift,
-                      stock.downshift, applied.downshift);
-        platform->log(mod, line);
-    }
 }
 
 void add_entry(const FH2AnnaApi& anna, const char* key, const char* parent, const char* label,
@@ -243,16 +153,10 @@ DWORD WINAPI register_menu(void*) {
     add_entry(*anna, "enginecontrol", "car", "Engine Control");
     auto* base = platform->wait_for_code(120000);
     if (engine_control::supports_car_probe(base)) {
-        probe_base = base;
-        platform->log(mod, "Car diagnostics matched the FH2 executable.");
-        add_entry(*anna, "enginecontrol.sample", "enginecontrol", "Record Car Sample", record_sample);
-        auto* site = engine_control::shift_probe_site(base);
-        auto* hook = site ? platform->hook_instruction(mod, "Engine Control: HUD shift trace",
-                                                       site, observe_shift, nullptr) : nullptr;
+        auto* hook = platform->hook_instruction(mod, "Engine Control: local car HUD sample",
+                                                engine_control::hud_sample_site(base),
+                                                observe_driving, nullptr);
         if (hook && platform->enable_hooks(mod, hook)) {
-            add_entry(*anna, "enginecontrol.trace", "enginecontrol", "Record Shift Trace (30 s)",
-                      toggle_trace, trace_label);
-            platform->log(mod, "Shift trace available.");
             if (!game || !game->transmission) {
                 platform->log(mod, engine_control::native_shift::install(platform, mod, base, drive_mode)
                     ? "Native automatic shift modes available."
@@ -264,10 +168,10 @@ DWORD WINAPI register_menu(void*) {
                     : "Native ignition prototype unavailable on this game build or hook configuration.");
             }
         } else {
-            platform->log(mod, "Shift trace unavailable on this game build or with this hook configuration.");
+            platform->log(mod, "Local car HUD sampling unavailable on this game build or hook configuration.");
         }
     } else {
-        platform->log(mod, "Car diagnostics unavailable on this game build.");
+        platform->log(mod, "Local car integration unavailable on this game build.");
     }
     add_entry(*anna, "enginecontrol.ignition", "enginecontrol", "Engine",
               toggle_engine, engine_label);
