@@ -14,6 +14,14 @@ In offline free roam on the supported Azimuth game build, choose **Car > Engine 
 
 Capture samples at idle and just before and after a shift, with the game's transmission setting recorded alongside them. The presentation flag feeds the animation graph's engine-start input. Confirm its relation to physics before using it as an ignition state.
 
+### Findings from the test installation
+
+Five FH2 free-roam snapshots captured raw gears 3 through 5 and 4,151-5,055 RPM. The engine presentation flag was 1 in every sample. These were manual snapshots between gear changes, so they show the telemetry working and leave the exact shift thresholds and the transmission setting undetermined.
+
+The FH3 Forzavista audio bank and FMOD string table contain dedicated startup events such as `E92M3/AV_STARTUP`. The FH2 FMOD string table examined contained no matching `AV_STARTUP` entries. Both executables pass `GameInputs:EngineStart` to the car animation graph. FH3's Forzavista startup assets are a reference for presentation. An ignition adapter for FH2 still needs to control propulsion in free roam.
+
+Both executables also register the physics settings `ShiftRPMScaleAutomaticTrans` and `FullThrottleShiftDownSafetyScale`. Those names narrow the search for the automatic shift calculation. Their registration sites do not identify a per-car runtime decision point.
+
 ## Build and test
 
 Build for Windows x64 using CMake 3.21+ and a Windows C++ toolchain. CMake fetches pinned FH2-ANNA and FH2 Mod Platform headers.
