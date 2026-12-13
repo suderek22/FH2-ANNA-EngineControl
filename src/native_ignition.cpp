@@ -22,6 +22,7 @@ using Torque = float (*)(void*);
 constexpr Address engine_torque = 0x12B4270;
 constexpr Address display_rpm = 0x783E77;
 constexpr Address car_audio_parameters = 0xF7D86A;
+constexpr Address car_material_engine_input = 0xF7EABC;
 constexpr Address cockpit_engine_input = 0xF7C3AD;
 constexpr Address cockpit_tach_on = 0xF7C46C;
 constexpr Address cockpit_tach_off = 0xF7C51E;
@@ -177,14 +178,21 @@ void apply_rpm(FH2Context* context, unsigned reg, float units) {
     std::memcpy(&context->xmm[reg].u32[0], &rpm, sizeof rpm);
 }
 
-void cockpit_power(FH2Context* context, void*) {
-    if (reinterpret_cast<const void*>(context->rbx) != gauge_car.load() ||
-        GetTickCount64() - last_hud.load() > hud_timeout_ms) return;
+bool displays_unpowered(Address car) {
+    if (reinterpret_cast<const void*>(car) != gauge_car.load() ||
+        GetTickCount64() - last_hud.load() > hud_timeout_ms) return false;
     const auto phase = timing().phase;
-    if (phase == IgnitionPhase::off || phase == IgnitionPhase::cranking) {
-        // EAX carries GameInputs:EngineStart to the cockpit animation graph.
-        context->rax = 0;
-    }
+    return phase == IgnitionPhase::off || phase == IgnitionPhase::cranking;
+}
+
+void cockpit_power(FH2Context* context, void*) {
+    // The cockpit animation graph receives GameInputs:EngineStart.
+    if (displays_unpowered(context->rbx)) context->rax = 0;
+}
+
+void car_material_power(FH2Context* context, void*) {
+    // The car material inputs receive their own copy of the engine flag.
+    if (displays_unpowered(context->rbx)) context->rax = 0;
 }
 
 void cockpit_tach(FH2Context* context, void*) {
@@ -267,11 +275,14 @@ bool signatures_match() {
     constexpr std::uint8_t params[]{0x4C, 0x8D, 0x9C, 0x24, 0x28, 1, 0, 0};
     constexpr std::uint8_t cockpit[]{0x0F, 0xB6, 0x83, 0xD6, 0x51, 0, 0,
                                      0xC5, 0x7A, 0x10, 0x0D};
+    constexpr std::uint8_t material[]{0x0F, 0xB6, 0x83, 0xD6, 0x51, 0, 0,
+                                      0x88, 0x83, 0xBA, 0x51, 0, 0};
     constexpr std::uint8_t context[]{0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8B,
                                      0x49, 8, 0x48, 0x8B, 0xDA};
     __try {
         return matches(car_audio_parameters, params) &&
-               matches(cockpit_engine_input - 7, cockpit) && matches(get_context, context);
+               matches(cockpit_engine_input - 7, cockpit) &&
+               matches(car_material_engine_input - 7, material) && matches(get_context, context);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -292,6 +303,7 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
     };
     constexpr InstructionHook instructions[]{
         {car_audio_parameters, "Engine Control: engine audio parameters", filter_audio_parameters},
+        {car_material_engine_input, "Engine Control: dashboard material power", car_material_power},
         {cockpit_engine_input, "Engine Control: cockpit display power", cockpit_power},
         {display_rpm, "Engine Control: HUD tachometer", filter_tachometer},
         {cockpit_tach_on, "Engine Control: cockpit tachometer running", cockpit_tach},
