@@ -4,15 +4,15 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.4.0 adds throttle-based Auto mode and an in-game starter volume slider.
+Version 0.4.1 tunes Auto mode and lowers the default starter volume to 20%.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.4.0 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.4.1 and credits suderek in its version properties.
 
 ## Automatic shift modes
 
 In offline driving, open **ANNA > Car > Engine Control > Drive Mode**. Sport keeps the stock automatic schedule. Normal uses 75% of each stock upshift and downshift RPM threshold, and Eco uses 50%. Sport is selected by default. Manual and Manual with Clutch use the game's original shift behavior. A selected mode takes effect when the game next evaluates an ordinary automatic shift.
 
-Auto uses Eco below 50% throttle, Normal from 50% to below 80%, and Sport from 80% upward. It moves to a higher band immediately. It drops to a lower band after throttle has stayed below that boundary for the configured delay. Set `AutoModeDropDelaySeconds` under `[DriveMode]` in `fh2-mods/FH2ANNAEngineControl.ini`. The default is 3 seconds, and accepted values range from 3 to 10 seconds. Restart Azimuth after changing the delay.
+Auto uses Eco below 60% throttle, Normal from 60% to below 80%, and Sport from 80% upward. It enters Normal from Eco after one continuous second in the Normal band. Sport engages immediately. It drops to a lower band after throttle has stayed below that boundary for the configured delay. Set `AutoModeDropDelaySeconds` under `[DriveMode]` in `fh2-mods/FH2ANNAEngineControl.ini`. The default is 3 seconds, and accepted values range from 3 to 10 seconds. Restart Azimuth after changing the delay.
 
 ## Ignition playtest
 
@@ -30,11 +30,13 @@ Change **Starter volume** under **Pause > MODS > YOUR MODS > FH2 ANNA Engine Con
 
 ```ini
 [Audio]
-StarterVolume=0.5
+StarterVolume=0.2
 
 [DriveMode]
 AutoModeDropDelaySeconds=3
 ```
+
+See the [cruise control implementation plan](cruise-control-plan.md) for the planned feature.
 
 ## Game integration notes
 

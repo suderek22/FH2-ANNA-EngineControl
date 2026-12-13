@@ -25,20 +25,29 @@ int main() {
     if (invalid.upshift != stock.upshift || invalid.downshift != stock.downshift) return 3;
 
     AutoDriveMode auto_mode;
-    if (auto_mode.update(0.49f, 0, 3000) != Mode::eco ||
-        auto_mode.update(0.50f, 1, 3000) != Mode::normal ||
-        auto_mode.update(0.80f, 2, 3000) != Mode::sport ||
-        auto_mode.update(0.79f, 100, 3000) != Mode::sport ||
-        auto_mode.update(0.80f, 2000, 3000) != Mode::sport ||
-        auto_mode.update(0.70f, 3000, 3000) != Mode::sport ||
-        auto_mode.update(0.49f, 5999, 3000) != Mode::sport ||
-        auto_mode.update(0.49f, 6000, 3000) != Mode::normal ||
-        auto_mode.update(0.49f, 8999, 3000) != Mode::eco) return 4;
+    if (auto_mode.update(0.59f, 0, 3000) != Mode::eco ||
+        auto_mode.update(0.65f, 100, 3000) != Mode::eco ||
+        auto_mode.update(0.59f, 500, 3000) != Mode::eco ||
+        auto_mode.update(0.60f, 1000, 3000) != Mode::eco ||
+        auto_mode.update(0.60f, 1999, 3000) != Mode::eco ||
+        auto_mode.update(0.60f, 2000, 3000) != Mode::normal ||
+        auto_mode.update(0.80f, 2001, 3000) != Mode::sport ||
+        auto_mode.update(0.79f, 2100, 3000) != Mode::sport ||
+        auto_mode.update(0.80f, 4000, 3000) != Mode::sport ||
+        auto_mode.update(0.70f, 5000, 3000) != Mode::sport ||
+        auto_mode.update(0.59f, 7999, 3000) != Mode::sport ||
+        auto_mode.update(0.59f, 8000, 3000) != Mode::normal ||
+        auto_mode.update(0.59f, 10998, 3000) != Mode::normal ||
+        auto_mode.update(0.59f, 10999, 3000) != Mode::eco) return 4;
+
+    auto_mode.reset();
+    if (auto_mode.update(0.65f, 0, 3000) != Mode::eco ||
+        auto_mode.update(0.80f, 1, 3000) != Mode::sport) return 5;
 
     auto_mode.reset();
     if (auto_mode.update(1.0f, 10000, 10000) != Mode::sport ||
         auto_mode.update(0.0f, 11000, 10000) != Mode::sport ||
         auto_mode.update(0.0f, 20999, 10000) != Mode::sport ||
-        auto_mode.update(0.0f, 21000, 10000) != Mode::eco) return 5;
+        auto_mode.update(0.0f, 21000, 10000) != Mode::eco) return 6;
     return 0;
 }
