@@ -4,9 +4,9 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.5.0 introduces cruise control for offline free roam.
+Version 0.5.1 smooths cruise control speed holding in offline free roam.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.5.0 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.5.1 and credits suderek in its version properties.
 
 ## Automatic shift modes
 
@@ -40,7 +40,7 @@ AutoModeDropDelaySeconds=5
 
 In offline free roam, open **ANNA > Car > Engine Control > Cruise Control** while driving at least 18 km/h (about 11 mph). Turn cruise on to capture current speed. Adjust the target using the increase and decrease rows. Press the brake or select **Cruise On** again to cancel and remember the target. **Restore last speed** resumes that target.
 
-**Cruise speed step** and **Cruise shortcut** are on the mod's **YOUR MODS** page. The shortcut is off by default. Choose LS, RS, LB, or Back to use one press for resume, engage, or cancel. FH2 still receives the chosen button, so any action assigned to it remains active. The playtest supports throttle-only speed control. The optional speedometer indicator and exclusive shortcut handling are tracked in the [cruise control implementation plan](cruise-control-plan.md).
+**Cruise speed step** and **Cruise shortcut** are on the mod's **YOUR MODS** page. The shortcut is off by default. Choose LS, RS, LB, or Back to use one press for resume, engage, or cancel. FH2 still receives the chosen button, so any action assigned to it remains active. The playtest supports throttle-only speed control. The optional speedometer indicator is tracked in the [cruise control implementation plan](cruise-control-plan.md).
 
 ## Game integration notes
 

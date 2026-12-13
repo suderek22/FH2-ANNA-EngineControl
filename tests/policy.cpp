@@ -7,6 +7,32 @@
 
 using namespace engine_control;
 
+namespace {
+
+bool settles_after_load_changes(float target, float acceleration_gain, float actuator_lag) {
+    CruiseControl cruise;
+    if (!cruise.engage(target, false)) return false;
+
+    constexpr float dt = 0.01f;
+    float speed = target;
+    float actual_throttle = 0.0f;
+    float maximum_settled_error = 0.0f;
+    for (int tick = 0; tick < 14000; ++tick) {
+        const auto requested_throttle = cruise.throttle(speed, dt);
+        actual_throttle += (requested_throttle - actual_throttle) * dt / actuator_lag;
+        // A simple longitudinal model with aerodynamic drag and a step change in grade.
+        const auto grade_load = tick >= 5000 && tick < 9500 ? 0.38f : 0.0f;
+        const auto road_load = 0.12f + 0.00055f * speed * speed + grade_load;
+        speed += (acceleration_gain * actual_throttle - road_load) * dt;
+        if ((tick >= 3500 && tick < 5000) || (tick >= 8000 && tick < 9500) || tick >= 12500) {
+            maximum_settled_error = std::max(maximum_settled_error, std::abs(speed - target));
+        }
+    }
+    return maximum_settled_error < 0.10f;
+}
+
+} // namespace
+
 int main() {
     const ShiftPoints stock{6000, 3000};
     const auto eco = shift_points(Mode::eco, Transmission::automatic, stock, 800, 7000);
@@ -54,10 +80,13 @@ int main() {
     if (cruise.engage(2.0f, false) || cruise.engage(25.0f, true)) return 7;
     if (!cruise.engage(25.0f, false)) return 8;
     cruise.adjust(5.0f);
-    if (cruise.target() != 30.0f || cruise.throttle(25.0f, 0.02f) <= 0.0f ||
-        cruise.throttle(31.0f, 0.02f) != 0.0f || !cruise.cancel()) return 9;
+    if (cruise.target() != 30.0f || cruise.throttle(25.0f, 0.02f) <= 0.0f || !cruise.cancel()) return 9;
     if (cruise.target() || !cruise.can_resume() || cruise.throttle(25.0f, 0.02f) != 0.0f) return 10;
     if (!cruise.engage(20.0f, false) || cruise.target() != 20.0f ||
         !cruise.engage(20.0f, true) || cruise.target() != 30.0f) return 11;
+    for (const float kmh : {35.0f, 75.0f, 120.0f}) {
+        if (!settles_after_load_changes(kmh / 3.6f, 2.8f, 0.65f) ||
+            !settles_after_load_changes(kmh / 3.6f, 12.0f, 0.45f)) return 12;
+    }
     return 0;
 }

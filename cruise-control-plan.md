@@ -2,7 +2,7 @@
 
 ## Playtest status
 
-Version 0.5.0 adds the ANNA cruise control, throttle and brake integration, speed-step presets, and selectable shortcut. The shortcut currently shares its button with the game's original action. The anchored HUD indicator and exclusive handling for conflicting shortcuts remain follow-up work.
+Version 0.5.1 adds the ANNA cruise control, throttle and brake integration, speed-step presets, and selectable shortcut. The shortcut currently shares its button with the game's original action. The anchored HUD indicator remains follow-up work.
 
 ## ANNA controls
 
@@ -21,7 +21,7 @@ Keep the active target separate from the previous saved target. Engaging at the 
 - **Cruise speed step** offers **2, 5, or 10 km/h** in metric and **1, 3, or 5 mph** in imperial. Store the selected step as a preset, default to the middle option, and use the exact step for the active unit system.
 - **Cruise shortcut** offers **Off**, **LS (Left Stick)**, **RS (Right Stick)**, **LB**, and **Back**. Start with **Off**. Use the digital stick clicks and apply only one action per press.
 - When the shortcut is pressed with cruise active, deactivate it. With cruise inactive, resume the saved target if one exists. On the first use, engage at the current speed. Brake input takes priority over a shortcut press on the same frame.
-- Feed the shortcut into the game-thread cruise state, and accept it only during compatible driving. Test what LS, RS, LB, and Back do with each supported FH2 controller preset. For conflicting bindings, verify selective interception in free roam before exposing them. Preserve normal accelerator and menu input. The pad interface reports these digital buttons. Verify any required conflict handling separately at the game input boundary. [FH2 Mod Platform API](https://fh2mods.com/developers/docs/api)
+- Feed the shortcut into the game-thread cruise state, and accept it only during compatible driving. Keep the original actions assigned to LS, RS, LB, and Back. The pad interface lets cruise observe button presses while FH2 also receives them. [FH2 Mod Platform API](https://fh2mods.com/developers/docs/api)
 - **Cruise HUD indicator** enables or disables the icon and speed readout together. Persist it along with the shortcut and speed-step choices in the existing INI.
 
 ## Driving integration
