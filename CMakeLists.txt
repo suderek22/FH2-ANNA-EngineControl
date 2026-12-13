@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.21)
+project(FH2ANNAEngineControl VERSION 0.1.0 LANGUAGES CXX)
+
+include(CTest)
+add_library(engine_control_policy INTERFACE)
+target_include_directories(engine_control_policy INTERFACE src)
+target_compile_features(engine_control_policy INTERFACE cxx_std_17)
+
+if(BUILD_TESTING)
+    add_executable(engine_control_test tests/policy.cpp)
+    target_link_libraries(engine_control_test PRIVATE engine_control_policy)
+    add_test(NAME engine_control_policy COMMAND engine_control_test)
+endif()
+
+option(BUILD_FH2_ADDON "Build the Windows x64 add-on" ${WIN32})
+if(BUILD_FH2_ADDON)
+    if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "The add-on requires a Windows x64 toolchain")
+    endif()
+
+    include(FetchContent)
+    FetchContent_Declare(fh2_anna
+        GIT_REPOSITORY https://github.com/qiangqiang101/FH2-ANNA.git
+        GIT_TAG bd1f48842a6704b6089e1f92d0056f97ed82866e
+        GIT_SUBMODULES platform
+        SOURCE_SUBDIR sdk_headers_only
+    )
+    FetchContent_MakeAvailable(fh2_anna)
+
+    enable_language(RC)
+    configure_file(src/version.rc.in version.rc @ONLY)
+    add_library(FH2ANNAEngineControl MODULE src/mod.cpp "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+    target_include_directories(FH2ANNAEngineControl PRIVATE
+        "${fh2_anna_SOURCE_DIR}/include" "${fh2_anna_SOURCE_DIR}/platform/include")
+    target_compile_definitions(FH2ANNAEngineControl PRIVATE ENGINE_CONTROL_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(FH2ANNAEngineControl PRIVATE engine_control_policy)
+    set_target_properties(FH2ANNAEngineControl PROPERTIES PREFIX ""
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    if(MINGW)
+        target_link_options(FH2ANNAEngineControl PRIVATE -static)
+    endif()
+    install(TARGETS FH2ANNAEngineControl RUNTIME DESTINATION fh2-mods LIBRARY DESTINATION fh2-mods)
+endif()
