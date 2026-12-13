@@ -16,6 +16,7 @@ std::uint64_t drop_delay_ms = 5000;
 std::atomic<unsigned> step{1};
 std::atomic<unsigned> shortcut{};
 std::atomic<bool> show_hud{true};
+std::atomic<bool> skip_downshifts{};
 
 float read_value(const wchar_t* section, const wchar_t* key, const wchar_t* initial,
                  float fallback, float low, float high) {
@@ -46,6 +47,7 @@ void load() {
     volume.store(read_value(L"Audio", L"StarterVolume", L"0.2", 0.2f, 0.0f, 1.0f));
     const auto delay = read_value(L"DriveMode", L"AutoModeDropDelaySeconds", L"5", 5.0f, 3.0f, 10.0f);
     drop_delay_ms = static_cast<std::uint64_t>(std::lround(delay * 1000.0f));
+    skip_downshifts.store(read_value(L"DriveMode", L"SkipDownshifts", L"0", 0, 0, 1) != 0.0f);
     step.store(static_cast<unsigned>(read_value(L"CruiseControl", L"SpeedStep", L"1", 1, 0, 2)));
     shortcut.store(static_cast<unsigned>(read_value(L"CruiseControl", L"Shortcut", L"0", 0, 0, 4)));
     show_hud.store(read_value(L"CruiseControl", L"ShowHud", L"1", 1, 0, 1) != 0.0f);
@@ -79,6 +81,13 @@ bool set_cruise_shortcut(unsigned value) {
     shortcut.store(value);
     const wchar_t text[]{static_cast<wchar_t>(L'0' + value), L'\0'};
     return !ini.empty() && WritePrivateProfileStringW(L"CruiseControl", L"Shortcut", text, ini.c_str());
+}
+
+bool allow_skip_downshifts() { return skip_downshifts.load(); }
+
+bool set_allow_skip_downshifts(bool value) {
+    skip_downshifts.store(value);
+    return !ini.empty() && WritePrivateProfileStringW(L"DriveMode", L"SkipDownshifts", value ? L"1" : L"0", ini.c_str());
 }
 
 bool show_cruise_hud() { return show_hud.load(); }

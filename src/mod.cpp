@@ -163,8 +163,8 @@ const char* cruise_label(void*, const char*) {
 const char* cruise_speed_label(void* direction, const char*) {
     static thread_local char increased[40], decreased[40];
     auto* label = direction ? increased : decreased;
-    std::snprintf(label, 40, "%s set speed (%d %s)", direction ? "Increase" : "Decrease",
-                  engine_control::native_cruise::target_speed(),
+    std::snprintf(label, 40, "%c%d %s", direction ? '+' : '-',
+                  engine_control::native_cruise::speed_step(),
                   engine_control::native_cruise::speed_units());
     return label;
 }
@@ -328,6 +328,22 @@ void register_cruise_settings() {
     platform->add_setting(mod, &indicator);
 }
 
+void register_shift_settings() {
+    FH2Setting option{};
+    option.size = sizeof option;
+    option.key = "SkipDownshifts";
+    option.label = "Skip gears on downshift";
+    option.description = "Let the automatic gearbox go straight to a lower gear when it would downshift again.";
+    option.kind = FH2_SETTING_ON_OFF;
+    option.value = engine_control::settings::allow_skip_downshifts();
+    option.on_change = [](void*, const char*, int value) {
+        if (!engine_control::settings::set_allow_skip_downshifts(value != 0)) {
+            platform->log(mod, "Could not save SkipDownshifts.");
+        }
+    };
+    platform->add_setting(mod, &option);
+}
+
 } // namespace
 
 FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
@@ -349,6 +365,7 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     engine_control::settings::load();
     register_starter_slider();
     register_cruise_settings();
+    register_shift_settings();
     engine_control::cruise_hud::register_layout(api, mod);
     api->publish_interface(mod, ENGINE_CONTROL_POLICY_INTERFACE, 1, &policy);
 

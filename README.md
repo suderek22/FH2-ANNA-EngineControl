@@ -4,15 +4,17 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.5.5 positions the cruise badge separately for the analog and digital speedometers.
+Version 0.5.6 adds optional automatic skip downshifts and shows the configured cruise speed steps in ANNA.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.5.5 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.5.6 and credits suderek in its version properties.
 
 ## Automatic shift modes
 
 In offline driving, open **ANNA > Car > Engine Control > Drive Mode**. Sport keeps the stock automatic schedule. Normal uses 75% of each stock upshift and downshift RPM threshold, and Eco uses 50%. Sport is selected by default. Manual and Manual with Clutch use the game's original shift behavior. A selected mode takes effect when the game next evaluates an ordinary automatic shift.
 
 Auto uses Eco below 60% throttle, Normal from 60% to below 80%, and Sport from 80% upward. It enters Normal from Eco after one continuous second in the Normal band. Sport engages immediately. It drops to a lower band after throttle has stayed below that boundary for the configured delay. Set `AutoModeDropDelaySeconds` under `[DriveMode]` in `fh2-mods/FH2ANNAEngineControl.ini`. The default is 5 seconds, and accepted values range from 3 to 10 seconds. Restart Azimuth after changing the delay.
+
+Enable **Skip gears on downshift** under **Pause > MODS > YOUR MODS > FH2 ANNA Engine Control**, or set `SkipDownshifts=1` under `[DriveMode]` in the INI. It defaults to off. When FH2 requests a downshift, the add-on can choose a lower gear directly if the intermediate gear would still be below its downshift threshold. The target must pass the engine RPM and upshift checks.
 
 ## Ignition playtest
 
@@ -38,7 +40,7 @@ AutoModeDropDelaySeconds=5
 
 ## Cruise control playtest
 
-In offline free roam, open **ANNA > Car > Engine Control > Cruise Control** while driving at least 18 km/h (about 11 mph). Turn cruise on to capture current speed. Adjust the target using the increase and decrease rows. Press the brake or select **Cruise On** again to cancel and remember the target. **Restore last speed** resumes that target.
+In offline free roam, open **ANNA > Car > Engine Control > Cruise Control** while driving at least 18 km/h (about 11 mph). Turn cruise on to capture current speed. Adjust the target using the signed speed-step rows, such as **+5 km/h** and **-5 km/h**. Press the brake or select **Cruise On** again to cancel and remember the target. **Restore last speed** resumes that target.
 
 **Cruise speed step** and **Cruise shortcut** are on the mod's **YOUR MODS** page. The shortcut is off by default. Choose LS, RS, LB, or Back. Press once to resume, engage, or cancel. Press twice within 350 ms to activate cruise at your current speed or retarget it while active. A single press takes effect after the double-press window. FH2 still receives the chosen button, so any action assigned to it remains active. The playtest supports throttle-only speed control. The [cruise control implementation plan](cruise-control-plan.md) documents the driving behavior.
 

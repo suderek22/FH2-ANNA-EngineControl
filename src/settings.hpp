@@ -12,6 +12,8 @@ unsigned cruise_step();
 unsigned cruise_shortcut();
 bool set_cruise_step(unsigned value);
 bool set_cruise_shortcut(unsigned value);
+bool allow_skip_downshifts();
+bool set_allow_skip_downshifts(bool value);
 bool show_cruise_hud();
 bool set_show_cruise_hud(bool value);
 

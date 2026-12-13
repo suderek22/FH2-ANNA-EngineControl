@@ -2,6 +2,7 @@
 #include "cruise_control.hpp"
 #include "cruise_shortcut.hpp"
 #include "policy.hpp"
+#include "skip_downshift.hpp"
 
 #include <initializer_list>
 #include <limits>
@@ -105,5 +106,18 @@ int main() {
     if (shortcut.update(true, 1400) != CruisePress::none) return 15;
     shortcut.reset(true);
     if (shortcut.update(true, 2000) != CruisePress::none) return 16;
+    const ShiftGear gears[]{
+        {},
+        {4.0f, {750, 0}},
+        {3.0f, {750, 330}},
+        {2.0f, {750, 300}},
+        {1.5f, {750, 380}},
+    };
+    const auto read_gear = [&gears](unsigned gear) { return gears[gear]; };
+    if (skip_downshift(4, 195, 750, 1.0f, read_gear) != 3 ||
+        skip_downshift(4, 260, 750, 1.0f, read_gear) != 4 ||
+        skip_downshift(4, 195, 380, 1.0f, read_gear) != 4 ||
+        skip_downshift(4, 195, 750, 0.75f, read_gear) != 4 ||
+        skip_downshift(4, 100, 750, 1.0f, read_gear) != 1) return 17;
     return 0;
 }

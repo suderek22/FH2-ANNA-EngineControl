@@ -214,13 +214,18 @@ const char* speed_units() { return imperial.load() ? "mph" : "km/h"; }
 void toggle() { apply_action(CruiseAction::toggle); }
 void resume() { apply_action(CruiseAction::resume); }
 
-void adjust(int direction) {
-    constexpr float metric_steps[]{2.0f, 5.0f, 10.0f};
-    constexpr float imperial_steps[]{1.0f, 3.0f, 5.0f};
+int speed_step() {
+    constexpr int metric_steps[]{2, 5, 10};
+    constexpr int imperial_steps[]{1, 3, 5};
     const auto step = settings::cruise_step();
-    const auto delta = imperial.load() ? imperial_steps[step] / imperial_speed : metric_steps[step] / metric_speed;
+    return imperial.load() ? imperial_steps[step] : metric_steps[step];
+}
+
+void adjust(int direction) {
+    const auto scale = imperial.load() ? imperial_speed : metric_speed;
+    const auto delta = static_cast<float>(direction * speed_step()) / scale;
     std::lock_guard lock(state_mutex);
-    cruise.adjust(static_cast<float>(direction) * delta);
+    cruise.adjust(delta);
 }
 
 } // namespace engine_control::native_cruise
