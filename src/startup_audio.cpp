@@ -2,7 +2,9 @@
 #include "starter_profile.hpp"
 #include "fh2mod.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdint>
 #include <cwchar>
@@ -10,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 #include <windows.h>
 #include <mmsystem.h>
 
@@ -30,6 +33,10 @@ const FH2ModApi* platform;
 FH2Mod* owner;
 Address base;
 std::filesystem::path audio_dir;
+constexpr float default_starter_volume = 0.5f;
+float starter_volume = default_starter_volume;
+// WinMM borrows the memory for asynchronous playback.
+std::vector<char> playing_wave;
 std::vector<StarterProfile> catalog;
 std::atomic<bool> ready{};
 
@@ -79,6 +86,62 @@ void bind(T& method, const char* name) {
 bool file_exists(const std::filesystem::path& path) {
     const auto attrs = GetFileAttributesW(path.c_str());
     return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+float read_starter_volume(const std::filesystem::path& ini) {
+    constexpr wchar_t section[] = L"Audio";
+    constexpr wchar_t key[] = L"StarterVolume";
+    constexpr wchar_t default_value[] = L"0.5";
+    if (!file_exists(ini)) WritePrivateProfileStringW(section, key, default_value, ini.c_str());
+
+    wchar_t value[32];
+    const auto length = GetPrivateProfileStringW(section, key, default_value, value,
+                                                 ARRAYSIZE(value), ini.c_str());
+    if (length == ARRAYSIZE(value) - 1) return default_starter_volume;
+    std::replace(value, value + length, L',', L'.');
+    wchar_t* end;
+    const auto gain = std::wcstof(value, &end);
+    if (end == value || *end != L'\0' || !std::isfinite(gain)) return default_starter_volume;
+    return std::clamp(gain, 0.0f, 1.0f);
+}
+
+std::vector<char> scaled_starter(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const auto size = file.tellg();
+    if (size < 12 || size > 4 * 1024 * 1024) return {};
+    std::vector<char> wave(static_cast<std::size_t>(size));
+    file.seekg(0);
+    if (!file.read(wave.data(), static_cast<std::streamsize>(wave.size())) ||
+        std::memcmp(wave.data(), "RIFF", 4) || std::memcmp(wave.data() + 8, "WAVE", 4)) return {};
+
+    bool pcm16 = false;
+    for (std::size_t offset = 12; wave.size() - offset >= 8;) {
+        const auto* chunk = wave.data() + offset;
+        std::uint32_t length;
+        std::memcpy(&length, chunk + 4, sizeof length);
+        const auto start = offset + 8;
+        if (length > wave.size() - start) return {};
+        if (std::memcmp(chunk, "fmt ", 4) == 0 && length >= 16) {
+            std::uint16_t format;
+            std::uint16_t bits;
+            std::memcpy(&format, wave.data() + start, sizeof format);
+            std::memcpy(&bits, wave.data() + start + 14, sizeof bits);
+            pcm16 = format == 1 && bits == 16;
+        }
+        if (std::memcmp(chunk, "data", 4) == 0) {
+            if (!pcm16 || length % sizeof(std::int16_t)) return {};
+            for (auto position = start; position < start + length; position += sizeof(std::int16_t)) {
+                std::int16_t sample;
+                std::memcpy(&sample, wave.data() + position, sizeof sample);
+                sample = static_cast<std::int16_t>(std::lround(sample * starter_volume));
+                std::memcpy(wave.data() + position, &sample, sizeof sample);
+            }
+            return wave;
+        }
+        offset = start + length;
+        if (length % 2 && offset < wave.size()) ++offset;
+    }
+    return {};
 }
 
 bool bind_sqlite() {
@@ -229,6 +292,7 @@ void install(const FH2ModApi* api, FH2Mod* mod, void* game_base, const wchar_t* 
         return;
     }
     audio_dir = directory;
+    starter_volume = read_starter_volume(audio_dir.parent_path() / L"FH2ANNAEngineControl.ini");
     std::ifstream manifest(audio_dir / L"profiles.csv");
     std::string line;
     while (std::getline(manifest, line)) {
@@ -259,14 +323,17 @@ void observe(const CarSample* sample) {
 
 std::uint64_t play(const CarSample& car) {
     refresh(car, true);
-    if (!platform || !selection.cue) return 0;
-    const auto path = cue_file(selection.cue->stream);
-    if (!PlaySoundW(path.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT)) {
+    if (!platform || !selection.cue || starter_volume == 0.0f) return 0;
+    auto wave = scaled_starter(cue_file(selection.cue->stream));
+    if (wave.empty() || !PlaySoundW(reinterpret_cast<LPCWSTR>(wave.data()), nullptr,
+                                    SND_MEMORY | SND_ASYNC | SND_NODEFAULT)) {
         platform->log(owner, "Selected local starter WAV could not be played.");
         return 0;
     }
-    char line[80];
-    std::snprintf(line, sizeof line, "Playing starter cue %03d.", selection.cue->stream);
+    playing_wave.swap(wave);
+    char line[96];
+    std::snprintf(line, sizeof line, "Playing starter cue %03d at volume %.2f.",
+                  selection.cue->stream, starter_volume);
     platform->log(owner, line);
     return selection.cue->audible_end_ms;
 }

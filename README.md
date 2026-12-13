@@ -4,9 +4,9 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.2.6 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
+Version 0.2.7 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.6 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.7 and credits suderek in its version properties.
 
 ## Ignition playtest
 
@@ -19,6 +19,13 @@ The cockpit tachometer eases up from cranking speed to live RPM on startup. The 
 The local library contains 48 distinct FH3 Opus 1.0.125.0 recordings. The add-on resolves the active car's installed engine and displacement parts against FH2's resolved database file in read-only mode. Selection favors the same cylinder count, then weighs displacement and vehicle model year. Rotary engines use a rotary cue. Car packs and swapped engines use the same matcher when their game database records supply the required metadata. Missing metadata or a missing library falls back to native FH2 audio.
 
 The log reports the resolved parts, engine specs, and chosen cue. The add-on checks the active driving setup on the HUD and again when cranking begins. The game audio stays in the test installation under fh2-mods/FH2ANNAEngineControl. Run tools/import_fh3_startup.py with the local GLB_Forzavista.bank, the vgmstream-cli executable, and the FH2 Azimuth folder.
+
+Starter volume is set in `fh2-mods/FH2ANNAEngineControl.ini`. The add-on creates the file on first run. Restart Azimuth after editing it. The setting controls only the recorded starter cues. Use 0 to mute them or 1 for full volume.
+
+```ini
+[Audio]
+StarterVolume=0.5
+```
 
 ## Read-only game diagnostics
 
