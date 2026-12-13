@@ -2,6 +2,7 @@
 #include "cruise_hud_layout.hpp"
 #include "fh2mod.h"
 #include "native_cruise.hpp"
+#include "nitro_hud.hpp"
 #include "settings.hpp"
 #include "strings.hpp"
 
@@ -173,6 +174,20 @@ bool matches(Address site, std::initializer_list<std::uint8_t> bytes) {
 } // namespace
 
 void register_layout(const FH2ModApi* api, FH2Mod* mod) {
+    if (const auto nitro = GetModuleHandleW(L"FnFNitro.dll")) {
+        std::string xaml;
+        const auto ini = std::filesystem::path(api->azimuth_dir) / L"fh2-mods" / L"FnFNitro.ini";
+        wchar_t theme[32]{};
+        GetPrivateProfileStringW(L"Settings", L"HudTheme", L"FF", theme, ARRAYSIZE(theme), ini.c_str());
+        if (!prepare_nitro_layout(nitro, _wcsicmp(theme, L"Original") == 0, xaml)) {
+            api->log(mod, "Cruise HUD could not combine the installed NitroSystem speedometer; leaving it to NitroSystem.");
+            return;
+        }
+        layout_registered = api->set_file(mod, "UI/Controls/HUDSpeedometerControl.xaml", xaml.data(), xaml.size()) != 0;
+        api->log(mod, layout_registered ? "Cruise HUD combined with the NitroSystem speedometer."
+                                        : "Cruise HUD could not register the combined NitroSystem speedometer.");
+        return;
+    }
     const auto legacy = std::filesystem::path(api->azimuth_dir) / L"fh2-mods" / L"FH2ANNAEngineControl" /
                         L"HUDSpeedometerControl.xaml";
     std::ifstream file(legacy, std::ios::binary);

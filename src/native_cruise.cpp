@@ -3,6 +3,7 @@
 #include "cruise_shortcut.hpp"
 #include "fh2mod_pad.h"
 #include "native_ignition.hpp"
+#include "nitro_compat.hpp"
 #include "settings.hpp"
 
 #include <atomic>
@@ -40,6 +41,7 @@ bool context_valid{};
 bool brake_held{};
 bool reset_shortcut_after_brake{};
 unsigned previous_binding{};
+bool previous_shared_lb{};
 CruiseShortcut shortcut;
 std::atomic<bool> imperial{};
 
@@ -167,8 +169,29 @@ void observe(const CarSample* sample, const void* hud) {
         if (!valid) cruise.cancel();
     }
 
-    std::uint32_t held{};
     const auto binding = settings::cruise_shortcut();
+    const bool shared_lb = nitro_compat::shared_binding(now);
+    if (shared_lb != previous_shared_lb) {
+        reset_shortcut = true;
+        previous_shared_lb = shared_lb;
+    }
+    if (shared_lb) {
+        const auto action = nitro_compat::consume(reset_shortcut || binding != previous_binding);
+        previous_binding = binding;
+        switch (action) {
+        case CruisePress::double_press:
+            apply_action(CruiseAction::set_current);
+            break;
+        case CruisePress::single:
+            if (active() || !can_resume()) toggle();
+            else resume();
+            break;
+        case CruisePress::none:
+            break;
+        }
+        return;
+    }
+    std::uint32_t held{};
     if (!running || !pad || binding == 0 || !pad->buttons(&held)) {
         shortcut.reset();
         previous_binding = binding;

@@ -1,6 +1,6 @@
 # FH2-ANNA Engine Control
 
-**Version 0.5.9 · Forza Horizon 2 on Azimuth · Offline free roam**
+**Version 0.5.10 · Forza Horizon 2 on Azimuth · Offline free roam**
 
 Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or set a cruising speed. Everything you use while driving is in **ANNA → Car → Engine Control**.
 
@@ -74,9 +74,17 @@ EngineBrakingHoldSeconds=2
 On update, replace the DLL in the same folder. Your INI is stored separately.
 
 The DLL includes the starter audio and cruise HUD badge. No separate HUD installation is needed.
-The badge uses the game's speedometer control; another mod replacing that control, such as
-NitroSystem, may conflict with it. Previously prepared compatible layouts continue to work.
-Cruise control still works without the badge.
+
+### NitroSystem compatibility
+
+With NitroSystem 2.0.2 installed, the cruise badge and NOS gauge share the speedometer, including
+NitroSystem's selected HUD theme. Restart after changing that theme. The platform log may report
+that NitroSystem could not replace the speedometer: Engine Control supplies the combined layout.
+
+When NitroSystem and the cruise shortcut both use **LB**, a single or double tap controls cruise;
+hold LB for **0.5 seconds** to activate NOS. Other bindings keep their usual behavior. Shared-LB
+input compatibility is version-specific and supports NitroSystem 2.0.2; check `platform.log` if
+it is unavailable, and use different buttons until a compatible version is installed.
 
 ### Building with your own starter library
 

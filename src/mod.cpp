@@ -6,6 +6,7 @@
 #include "fh2anna.h"
 #include "game_interface.hpp"
 #include "native_cruise.hpp"
+#include "nitro_compat.hpp"
 #include "native_ignition.hpp"
 #include "native_shift.hpp"
 #include "policy.hpp"
@@ -258,9 +259,11 @@ DWORD WINAPI register_menu(void*) {
                     ? "Native ignition prototype available in offline free roam."
                     : "Native ignition prototype unavailable on this game build or hook configuration.");
             }
-            platform->log(mod, engine_control::native_cruise::install(platform, mod, base)
+            const bool cruise_installed = engine_control::native_cruise::install(platform, mod, base);
+            platform->log(mod, cruise_installed
                 ? "Native cruise control available in offline free roam."
                 : "Native cruise control unavailable on this game build or hook configuration.");
+            if (cruise_installed) engine_control::nitro_compat::install(platform, mod);
             if (!engine_control::cruise_hud::install(platform, mod, base)) {
                 platform->log(mod, "Cruise HUD unavailable. Check the speedometer control and HUD hooks.");
             }
