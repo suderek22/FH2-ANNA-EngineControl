@@ -10,6 +10,7 @@ struct CarSample {
     float limiter;
     float speed;
     float throttle;
+    float accelerator;
     int gear;
     unsigned presentation_engine;
 };

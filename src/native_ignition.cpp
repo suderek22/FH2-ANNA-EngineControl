@@ -336,6 +336,14 @@ EngineControlIgnition state() {
     return car.presentation_engine ? ignition_on : ignition_off;
 }
 
+bool engine_running(const CarSample& car) {
+    return car.presentation_engine && car.car != switched_off_car;
+}
+
+bool driving_with_engine(const CarSample& car) {
+    return engine_running(car) && free_roam(car);
+}
+
 bool can_toggle() {
     if (!available || platform->playing_online()) return false;
     const auto phase = timing();

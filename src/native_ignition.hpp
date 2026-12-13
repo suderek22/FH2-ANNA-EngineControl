@@ -11,6 +11,8 @@ namespace engine_control::native_ignition {
 bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base);
 EngineControlIgnition state();
 bool can_toggle();
+bool engine_running(const CarSample& car);
+bool driving_with_engine(const CarSample& car);
 bool set(bool running);
 bool needs_hud_sample();
 void observe_hud(const CarSample* sample);

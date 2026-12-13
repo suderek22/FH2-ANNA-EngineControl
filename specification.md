@@ -31,7 +31,7 @@ Show the engine state after the game confirms the command. If the command is una
 | **Sport** | Stock threshold | Stock threshold |
 | **Auto** | Use the active throttle band's threshold | Use the active throttle band's threshold |
 
-Auto uses Eco below 60% throttle, Normal from 60% to below 80%, and Sport at 80% or higher. Eco moves to Normal after one continuous second in the Normal band. Sport engages immediately. Lower bands require throttle to stay below the relevant boundary for the duration specified by `[DriveMode] AutoModeDropDelaySeconds` in the INI file. The default is 3 seconds and the supported range is 3 to 10 seconds.
+Auto uses Eco below 60% throttle, Normal from 60% to below 80%, and Sport at 80% or higher. Eco moves to Normal after one continuous second in the Normal band. Sport engages immediately. Lower bands require throttle to stay below the relevant boundary for the duration specified by `[DriveMode] AutoModeDropDelaySeconds` in the INI file. The default is 5 seconds and the supported range is 3 to 10 seconds.
 
 - Keep the stock speed and gear limits, kickdown behavior, and over-rev protection. Where a stock protection rule takes priority, let it determine the shift.
 - Scale the stock thresholds for each gear and driving condition. Verify that adjacent gears do not repeatedly shift back and forth during ordinary driving.

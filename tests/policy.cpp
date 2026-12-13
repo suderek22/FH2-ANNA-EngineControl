@@ -1,4 +1,5 @@
 #include "auto_drive_mode.hpp"
+#include "cruise_control.hpp"
 #include "policy.hpp"
 
 #include <initializer_list>
@@ -49,5 +50,14 @@ int main() {
         auto_mode.update(0.0f, 11000, 10000) != Mode::sport ||
         auto_mode.update(0.0f, 20999, 10000) != Mode::sport ||
         auto_mode.update(0.0f, 21000, 10000) != Mode::eco) return 6;
+    CruiseControl cruise;
+    if (cruise.engage(2.0f, false) || cruise.engage(25.0f, true)) return 7;
+    if (!cruise.engage(25.0f, false)) return 8;
+    cruise.adjust(5.0f);
+    if (cruise.target() != 30.0f || cruise.throttle(25.0f, 0.02f) <= 0.0f ||
+        cruise.throttle(31.0f, 0.02f) != 0.0f || !cruise.cancel()) return 9;
+    if (cruise.target() || !cruise.can_resume() || cruise.throttle(25.0f, 0.02f) != 0.0f) return 10;
+    if (!cruise.engage(20.0f, false) || cruise.target() != 20.0f ||
+        !cruise.engage(20.0f, true) || cruise.target() != 30.0f) return 11;
     return 0;
 }

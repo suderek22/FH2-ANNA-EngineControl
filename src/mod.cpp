@@ -3,6 +3,7 @@
 #include "fh2mod.h"
 #include "fh2anna.h"
 #include "game_interface.hpp"
+#include "native_cruise.hpp"
 #include "native_ignition.hpp"
 #include "native_shift.hpp"
 #include "policy.hpp"
@@ -10,6 +11,7 @@
 #include "settings.hpp"
 
 #include <atomic>
+#include <cstdio>
 #include <windows.h>
 
 namespace {
@@ -134,11 +136,12 @@ void observe_auto_mode(const engine_control::CarSample* sample) {
         auto_state = sample->state;
     }
     last_auto_sample = now;
-    auto_band.store(auto_mode.update(sample->throttle, now, engine_control::settings::auto_mode_drop_delay_ms()));
+    auto_band.store(auto_mode.update(sample->accelerator, now, engine_control::settings::auto_mode_drop_delay_ms()));
 }
 
 void observe_driving(FH2Context* context, void*) {
     if (drive_mode.load() != Mode::automatic &&
+        !engine_control::native_cruise::available() &&
         !engine_control::native_shift::needs_hud_sample() &&
         !engine_control::native_ignition::needs_hud_sample() &&
         !engine_control::startup_audio::needs_hud_sample()) return;
@@ -149,6 +152,20 @@ void observe_driving(FH2Context* context, void*) {
     observe_auto_mode(sampled ? &sample : nullptr);
     engine_control::native_ignition::observe_hud(sampled ? &sample : nullptr);
     engine_control::startup_audio::observe(sampled ? &sample : nullptr);
+    engine_control::native_cruise::observe(sampled ? &sample : nullptr, reinterpret_cast<const void*>(context->rdi));
+}
+
+const char* cruise_label(void*, const char*) {
+    return engine_control::native_cruise::active() ? "Cruise On" : "Cruise Off";
+}
+
+const char* cruise_speed_label(void* direction, const char*) {
+    static thread_local char increased[40], decreased[40];
+    auto* label = direction ? increased : decreased;
+    std::snprintf(label, 40, "%s set speed (%d %s)", direction ? "Increase" : "Decrease",
+                  engine_control::native_cruise::target_speed(),
+                  engine_control::native_cruise::speed_units());
+    return label;
 }
 
 void add_entry(const FH2AnnaApi& anna, const char* key, const char* parent, const char* label,
@@ -199,6 +216,9 @@ DWORD WINAPI register_menu(void*) {
                     ? "Native ignition prototype available in offline free roam."
                     : "Native ignition prototype unavailable on this game build or hook configuration.");
             }
+            platform->log(mod, engine_control::native_cruise::install(platform, mod, base)
+                ? "Native cruise control available in offline free roam."
+                : "Native cruise control unavailable on this game build or hook configuration.");
         } else {
             platform->log(mod, "Local car HUD sampling unavailable on this game build or hook configuration.");
         }
@@ -207,6 +227,22 @@ DWORD WINAPI register_menu(void*) {
     }
     add_entry(*anna, "enginecontrol.ignition", "enginecontrol", "Engine Off",
               toggle_engine, engine_label, engine_shown);
+    add_entry(*anna, "enginecontrol.cruise", "enginecontrol", "Cruise Control",
+              nullptr, nullptr, [](void*, const char*) -> int {
+                  return engine_control::native_cruise::available();
+              });
+    add_entry(*anna, "enginecontrol.cruise.toggle", "enginecontrol.cruise", "Cruise Off",
+              [](void*, const char*) { engine_control::native_cruise::toggle(); }, cruise_label);
+    add_entry(*anna, "enginecontrol.cruise.restore", "enginecontrol.cruise", "Restore last speed",
+              [](void*, const char*) { engine_control::native_cruise::resume(); },
+              nullptr, [](void*, const char*) -> int { return engine_control::native_cruise::can_resume(); });
+    static int increase;
+    add_entry(*anna, "enginecontrol.cruise.increase", "enginecontrol.cruise", "Increase set speed",
+              [](void*, const char*) { engine_control::native_cruise::adjust(1); }, cruise_speed_label,
+              [](void*, const char*) -> int { return engine_control::native_cruise::active(); }, &increase);
+    add_entry(*anna, "enginecontrol.cruise.decrease", "enginecontrol.cruise", "Decrease set speed",
+              [](void*, const char*) { engine_control::native_cruise::adjust(-1); }, cruise_speed_label,
+              [](void*, const char*) -> int { return engine_control::native_cruise::active(); });
     add_entry(*anna, "enginecontrol.drive", "enginecontrol", "Drive Mode",
               nullptr, drive_label, modes_shown);
     for (auto& row : modes) {
@@ -241,6 +277,39 @@ void register_starter_slider() {
     platform->add_setting(mod, &slider);
 }
 
+void register_cruise_settings() {
+    static const char* const steps[]{"2 km/h or 1 mph", "5 km/h or 3 mph", "10 km/h or 5 mph"};
+    static const char* const shortcuts[]{"Off", "LS - Left Stick", "RS - Right Stick", "LB", "Back"};
+
+    FH2Setting option{};
+    option.size = sizeof option;
+    option.kind = FH2_SETTING_CHOICE;
+    option.key = "CruiseSpeedStep";
+    option.label = "Cruise speed step";
+    option.description = "Speed change per press in the selected unit system.";
+    option.choices = steps;
+    option.choice_count = 3;
+    option.value = static_cast<int>(engine_control::settings::cruise_step());
+    option.on_change = [](void*, const char*, int value) {
+        if (!engine_control::settings::set_cruise_step(static_cast<unsigned>(value))) {
+            platform->log(mod, "Could not save cruise speed step.");
+        }
+    };
+    platform->add_setting(mod, &option);
+    option.key = "CruiseShortcut";
+    option.label = "Cruise shortcut";
+    option.description = "Resume, engage, or cancel cruise. The game's own button binding still applies.";
+    option.choices = shortcuts;
+    option.choice_count = 5;
+    option.value = static_cast<int>(engine_control::settings::cruise_shortcut());
+    option.on_change = [](void*, const char*, int value) {
+        if (!engine_control::settings::set_cruise_shortcut(static_cast<unsigned>(value))) {
+            platform->log(mod, "Could not save cruise shortcut.");
+        }
+    };
+    platform->add_setting(mod, &option);
+}
+
 } // namespace
 
 FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
@@ -261,6 +330,7 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     platform = api;
     engine_control::settings::load();
     register_starter_slider();
+    register_cruise_settings();
     api->publish_interface(mod, ENGINE_CONTROL_POLICY_INTERFACE, 1, &policy);
 
     const HANDLE worker = CreateThread(nullptr, 0, register_menu, nullptr, 0, nullptr);

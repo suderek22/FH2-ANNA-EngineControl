@@ -8,5 +8,9 @@ void load();
 float starter_volume();
 bool set_starter_volume(float value);
 std::uint64_t auto_mode_drop_delay_ms();
+unsigned cruise_step();
+unsigned cruise_shortcut();
+bool set_cruise_step(unsigned value);
+bool set_cruise_shortcut(unsigned value);
 
 } // namespace engine_control::settings
