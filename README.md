@@ -62,7 +62,7 @@ EngineBrakingHoldSeconds=2
 ## Requirements
 
 - **Forza Horizon 2** for Azimuth on Windows, game build **1.0.0.64**.
-- **Azimuth 1.0.4** and [FH2 Mod Platform 2.9.2 or newer](https://fh2mods.com/mods/fh2-mod-platform).
+- **Azimuth 1.0.4** and [FH2 Mod Platform 2.9.3 or newer](https://fh2mods.com/mods/fh2-mod-platform).
 - **[FH2 ANNA](https://fh2mods.com/mods/fh2-anna)** with menu interface v4 or newer. The platform's `DWrite.dll` goes beside `azimuth.exe` and `FH2ANNA.dll` goes in `fh2-mods`. [FH2 ANNA installation guide](https://fh2mods.com/developers/docs/anna)
 
 ## Installation
