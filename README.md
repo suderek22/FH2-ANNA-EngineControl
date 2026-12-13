@@ -1,6 +1,6 @@
 # FH2-ANNA Engine Control
 
-**Version 0.5.8 · Forza Horizon 2 on Azimuth · Offline free roam**
+**Version 0.5.9 · Forza Horizon 2 on Azimuth · Offline free roam**
 
 Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or set a cruising speed. Everything you use while driving is in **ANNA → Car → Engine Control**.
 
@@ -42,7 +42,7 @@ Open **Pause → MODS → YOUR MODS → FH2 ANNA Engine Control**.
 | **Starter volume** | Volume of the starter recordings built into the release DLL. | 20% |
 | **Cruise speed step** | Choose 2, 5, or 10 km/h, or 1, 3, or 5 mph. ANNA shows the step in the game's units. | 5 km/h or 3 mph |
 | **Cruise shortcut** | Choose the controller button for single-press and double-press cruise actions. | Off |
-| **Cruise HUD indicator** | Show the icon and set speed beside the speedometer after preparing the local HUD. The icon is grey when idle and green when engaged. | On |
+| **Cruise HUD indicator** | Show the icon and set speed beside the speedometer. The icon is grey when idle and green when engaged. | On |
 | **Skip gears on downshift** | Let the automatic gearbox go directly to a lower gear when another downshift would otherwise follow, such as 5th → 3rd. | Off |
 
 The add-on creates `fh2-mods/FH2ANNAEngineControl.ini`. Close Azimuth before editing it. The default settings below include the INI-only hold time for Engine Braking+.
@@ -71,17 +71,12 @@ EngineBrakingHoldSeconds=2
 2. Copy **`FH2ANNAEngineControl.dll`** into **`fh2-mods`**, beside `FH2ANNA.dll`.
 3. Launch FH2 through Azimuth, enter offline free roam, and open **ANNA → Car → Engine Control**.
 
-On update, replace the DLL in the same folder. Your INI and optional local assets are stored separately.
+On update, replace the DLL in the same folder. Your INI is stored separately.
 
-### Optional cruise HUD
-
-The ZIP contains the add-on DLL, player instructions, and licence. The release DLL includes the starter audio. To add the optional cruise HUD, get the [HUD tool](tools/install_cruise_hud.py) and use your local FH2 files. In the examples below, replace the quoted placeholders with your own paths.
-
-**Cruise speedometer badge.** Run this once before launching Azimuth. With NitroSystem enabled, add `--nitro-dll "<path to FnFNitro.dll>"` to preserve its gauge. Cruise still works from ANNA without the badge.
-
-```powershell
-python tools/install_cruise_hud.py "<FH2 Mount/media/UI.zip>" "<Azimuth folder>"
-```
+The DLL includes the starter audio and cruise HUD badge. No separate HUD installation is needed.
+The badge uses the game's speedometer control; another mod replacing that control, such as
+NitroSystem, may conflict with it. Previously prepared compatible layouts continue to work.
+Cruise control still works without the badge.
 
 ### Building with your own starter library
 

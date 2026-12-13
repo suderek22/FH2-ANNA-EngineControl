@@ -262,7 +262,7 @@ DWORD WINAPI register_menu(void*) {
                 ? "Native cruise control available in offline free roam."
                 : "Native cruise control unavailable on this game build or hook configuration.");
             if (!engine_control::cruise_hud::install(platform, mod, base)) {
-                platform->log(mod, "Cruise HUD unavailable. Check the prepared speedometer control and HUD hooks.");
+                platform->log(mod, "Cruise HUD unavailable. Check the speedometer control and HUD hooks.");
             }
         } else {
             platform->log(mod, "Local car HUD sampling unavailable on this game build or hook configuration.");
@@ -424,7 +424,7 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     info.name = "FH2 ANNA Engine Control";
     info.version = ENGINE_CONTROL_VERSION;
     info.github_repo = "suderek22/FH2-ANNA-EngineControl";
-    info.platform_version = "2.9.2";
+    info.platform_version = "2.9.3";
     info.check_updates = 1;
     info.description = "ANNA ignition and automatic shift modes for offline driving.";
     info.offline_only = 1;

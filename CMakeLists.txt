@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(FH2ANNAEngineControl VERSION 0.5.8 LANGUAGES CXX)
+project(FH2ANNAEngineControl VERSION 0.5.9 LANGUAGES CXX)
 
 include(CTest)
 add_library(engine_control_policy INTERFACE)
@@ -22,6 +22,10 @@ if(BUILD_TESTING)
     add_executable(engine_control_starter_test tests/starter_profile.cpp)
     target_link_libraries(engine_control_starter_test PRIVATE engine_control_policy)
     add_test(NAME engine_control_starter_profile COMMAND engine_control_starter_test)
+
+    add_executable(engine_control_hud_test tests/cruise_hud_layout.cpp)
+    target_link_libraries(engine_control_hud_test PRIVATE engine_control_policy)
+    add_test(NAME engine_control_hud_layout COMMAND engine_control_hud_test)
 endif()
 
 option(BUILD_FH2_ADDON "Build the Windows x64 add-on" ${WIN32})
@@ -39,6 +43,12 @@ if(BUILD_FH2_ADDON)
     )
     FetchContent_MakeAvailable(fh2_anna)
 
+    if(BUILD_TESTING)
+        target_sources(engine_control_hud_test PRIVATE "${fh2_anna_SOURCE_DIR}/platform/src/strings.cpp")
+        target_include_directories(engine_control_hud_test PRIVATE "${fh2_anna_SOURCE_DIR}/platform/src")
+        target_compile_definitions(engine_control_hud_test PRIVATE FH2_HUD_ZIP_TEST)
+    endif()
+
     enable_language(RC)
     set(FH2_STARTER_LIBRARY "" CACHE PATH "Local starter library to embed in the DLL")
     set(starter_resources "")
@@ -48,9 +58,9 @@ if(BUILD_FH2_ADDON)
     endif()
     configure_file(src/version.rc.in version.rc @ONLY)
     set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/version.rc" APPEND PROPERTY OBJECT_DEPENDS "${starter_inputs}")
-    add_library(FH2ANNAEngineControl MODULE src/mod.cpp src/car_probe.cpp src/cruise_hud.cpp src/native_cruise.cpp src/native_ignition.cpp src/native_shift.cpp src/settings.cpp src/startup_audio.cpp "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+    add_library(FH2ANNAEngineControl MODULE src/mod.cpp src/car_probe.cpp src/cruise_hud.cpp src/native_cruise.cpp src/native_ignition.cpp src/native_shift.cpp src/settings.cpp src/startup_audio.cpp "${fh2_anna_SOURCE_DIR}/platform/src/strings.cpp" "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
     target_include_directories(FH2ANNAEngineControl PRIVATE
-        "${fh2_anna_SOURCE_DIR}/include" "${fh2_anna_SOURCE_DIR}/platform/include")
+        "${fh2_anna_SOURCE_DIR}/include" "${fh2_anna_SOURCE_DIR}/platform/include" "${fh2_anna_SOURCE_DIR}/platform/src")
     target_compile_definitions(FH2ANNAEngineControl PRIVATE ENGINE_CONTROL_VERSION="${PROJECT_VERSION}")
     target_link_libraries(FH2ANNAEngineControl PRIVATE engine_control_policy winmm)
     set_target_properties(FH2ANNAEngineControl PROPERTIES PREFIX ""

@@ -1,7 +1,9 @@
 #include "cruise_hud.hpp"
+#include "cruise_hud_layout.hpp"
 #include "fh2mod.h"
 #include "native_cruise.hpp"
 #include "settings.hpp"
+#include "strings.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -171,12 +173,23 @@ bool matches(Address site, std::initializer_list<std::uint8_t> bytes) {
 } // namespace
 
 void register_layout(const FH2ModApi* api, FH2Mod* mod) {
-    const auto path = std::filesystem::path(api->azimuth_dir) / L"fh2-mods" / L"FH2ANNAEngineControl" /
-                      L"HUDSpeedometerControl.xaml";
-    std::ifstream file(path, std::ios::binary);
-    if (!file) return;
-    const std::string xaml{std::istreambuf_iterator<char>(file), {}};
-    if (xaml.find("EngineControlCruiseBadge") == std::string::npos) return;
+    const auto legacy = std::filesystem::path(api->azimuth_dir) / L"fh2-mods" / L"FH2ANNAEngineControl" /
+                        L"HUDSpeedometerControl.xaml";
+    std::ifstream file(legacy, std::ios::binary);
+    std::string xaml{std::istreambuf_iterator<char>(file), {}};
+    if (xaml.find("EngineControlCruiseBadge") == std::string::npos) {
+        if (!api->game_dir || !*api->game_dir) {
+            api->log(mod, "Cruise HUD could not find the game Mount folder.");
+            return;
+        }
+        const auto path = std::filesystem::path(api->game_dir) / L"media" / L"UI.zip";
+        const auto bytes = fh2platform::unzip_file(path, "Controls/HUDSpeedometerControl.xaml");
+        xaml.assign(bytes.begin(), bytes.end());
+        if (!patch_layout(xaml)) {
+            api->log(mod, "Cruise HUD could not prepare the speedometer control from the game's UI.zip.");
+            return;
+        }
+    }
     layout_registered = api->set_file(mod, "UI/Controls/HUDSpeedometerControl.xaml", xaml.data(), xaml.size()) != 0;
     if (!layout_registered) api->log(mod, "Cruise HUD could not register its speedometer control.");
 }
