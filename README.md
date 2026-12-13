@@ -4,9 +4,13 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.2.10 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
+Version 0.3.0 adds playable automatic shift modes on the supported FH2 Azimuth build.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.10 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.3.0 and credits suderek in its version properties.
+
+## Automatic shift modes
+
+In offline driving, open **ANNA > Car > Engine Control > Drive Mode**. Sport keeps the stock automatic schedule. Normal uses 75% of each stock upshift and downshift RPM threshold, and Eco uses 50%. Normal is selected by default. Manual and Manual with Clutch use the game's original shift behavior. A selected mode takes effect when the game next evaluates an ordinary automatic shift.
 
 ## Ignition playtest
 
@@ -31,7 +35,7 @@ StarterVolume=0.5
 
 In offline free roam on the supported Azimuth game build, choose **Car > Engine Control > Record Car Sample**. The platform log records RPM, redline, limiter, speed, throttle, raw gear, and a raw engine presentation flag for the active local car. The diagnostic only appears when the executable fingerprint and getter signatures match.
 
-For a shift run, choose **Record Shift Trace (30 s)**, close ANNA, then accelerate or slow down in free roam. The log shows consecutive HUD samples around each observed gear change, including RPM, speed, throttle, and the time between samples. The trace header records the local profile's raw Main/Shifting value, redline, and limiter. Compare the raw value with the selected difficulty setting for each run. A value of -1 indicates an unavailable read. The profile value alone cannot identify event overrides. These samples bracket the observed shift and do not expose the gearbox's internal RPM threshold. Choose **Stop Shift Trace** to end a run early.
+For a shift run, choose **Record Shift Trace (30 s)**, close ANNA, then accelerate or slow down in free roam. The log shows consecutive HUD samples around each observed gear change, including RPM, speed, throttle, and the time between samples. The trace header records the local profile's raw Main/Shifting value, redline, and limiter. Compare the raw value with the selected difficulty setting for each run. A value of -1 indicates an unavailable read. The profile value alone cannot identify event overrides. When the native automatic adapter is active, each logged gear change also includes the stock and scaled RPM thresholds for the previous gear. Choose **Stop Shift Trace** to end a run early.
 
 A car sample includes the raw physics RPM and engine presentation flag. During the ignition playtest the tachometer displays zero while the underlying physics RPM is still available in the diagnostic.
 
@@ -41,7 +45,7 @@ Five FH2 free-roam snapshots captured raw gears 3 through 5 and 4,151-5,055 RPM.
 
 The FH3 Forzavista audio bank and FMOD string table contain dedicated startup events such as `E92M3/AV_STARTUP`. The FH2 FMOD string table examined contained no matching `AV_STARTUP` entries. Both executables pass `GameInputs:EngineStart` to the car animation graph. FH3's Forzavista startup assets are a reference for presentation. The ignition playtest uses FH2's engine audio and torque paths and preserves the native car state for cockpit accessories.
 
-Both executables also register the physics settings `ShiftRPMScaleAutomaticTrans` and `FullThrottleShiftDownSafetyScale`. Those names narrow the search for the automatic shift calculation. Their registration sites do not identify a per-car runtime decision point.
+Both executables also register the physics settings `ShiftRPMScaleAutomaticTrans` and `FullThrottleShiftDownSafetyScale`. The shift adapter uses the runtime per-gear upshift and downshift comparisons in the local car's automatic transmission path.
 
 ## Build and test
 
@@ -60,4 +64,4 @@ The install step writes `dist/fh2-mods/FH2ANNAEngineControl.dll`. The add-on tar
 
 The two versioned platform interfaces are declared in [game_interface.hpp](src/game_interface.hpp). The adapter publishes the game interface by the end of its initialization. ANNA calls it on the game thread to read the active car, check whether ignition can change, and request a change. The adapter must recheck the active driving context for either command and require the car to be stationary for shutdown.
 
-The adapter calls the policy interface at ordinary automatic shift decisions with the current stock RPM thresholds. It retains responsibility for stock kickdown, protection rules, and other special decisions. The initial Eco and Sport offset is 10% of the usable RPM range, limited to keep both thresholds in range and preserve their separation. This value needs in-game calibration. Normal and manual transmission paths preserve the original thresholds.
+The adapter calls the policy interface at ordinary automatic shift decisions with the current stock RPM thresholds. It retains responsibility for stock kickdown, protection rules, and other special decisions. The adapter scales both thresholds by 0.50 in Eco, 0.75 in Normal, and 1.00 in Sport. Manual and Manual with Clutch use the original thresholds.

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <cmath>
 
 namespace engine_control {
@@ -13,23 +12,25 @@ struct ShiftPoints {
     float downshift;
 };
 
+constexpr float shift_scale(Mode mode) {
+    switch (mode) {
+    case Mode::eco: return 0.5f;
+    case Mode::normal: return 0.75f;
+    case Mode::sport: return 1.0f;
+    }
+    return 1.0f;
+}
+
 inline ShiftPoints shift_points(Mode mode, Transmission transmission, ShiftPoints stock,
                                 float idle, float redline) {
-    if (mode == Mode::normal || transmission != Transmission::automatic) {
+    if (transmission != Transmission::automatic || !std::isfinite(idle) ||
+        !std::isfinite(redline) || idle < 0 || redline <= idle ||
+        !std::isfinite(stock.upshift) || !std::isfinite(stock.downshift) ||
+        stock.downshift < 0 || stock.upshift <= stock.downshift) {
         return stock;
     }
-
-    // Leave special shift decisions and unrecognized calibration data to the game.
-    if (!std::isfinite(idle) || !std::isfinite(redline) || !std::isfinite(stock.upshift) ||
-        !std::isfinite(stock.downshift) || idle < 0 || stock.downshift < idle ||
-        stock.upshift <= stock.downshift || stock.upshift > redline) {
-        return stock;
-    }
-
-    // Move both thresholds together to preserve the stock separation between them.
-    const float offset = (redline - idle) * (mode == Mode::eco ? -0.10f : 0.10f);
-    const float shift = std::clamp(offset, idle - stock.downshift, redline - stock.upshift);
-    return {stock.upshift + shift, stock.downshift + shift};
+    const auto scale = shift_scale(mode);
+    return {stock.upshift * scale, stock.downshift * scale};
 }
 
 } // namespace engine_control
