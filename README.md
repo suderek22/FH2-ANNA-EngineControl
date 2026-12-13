@@ -4,9 +4,15 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.1.4 provides the ANNA menu, drive-mode selection, automatic shift calculations, and the interface for a game adapter. The game adapter still needs verified ignition and automatic shift integration for the supported FH2 build. With the DLL alone, the menu reports both controls as unavailable.
+Version 0.2.0 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.1.4 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.0 and credits suderek in its version properties.
+
+## Ignition playtest
+
+With the driving HUD enabled, stop on level ground in offline free roam. Open **ANNA > Car > Engine Control > Engine On - Stop Engine**. The tachometer goes to zero and the local car receives zero engine torque. The car can still roll on a slope. Open the same menu and select **Engine Off - Start Engine** to restore normal engine operation. The add-on releases the torque override if the local car or driving context changes.
+
+The test uses FH2's own engine presentation state for shutdown and restart. It suppresses the engine torque fed into the drivetrain while the engine is off and leaves the internal physics simulation running. The platform log records the commands and the first accelerator sample while off, including the number of torque calculations intercepted.
 
 ## Read-only game diagnostics
 
@@ -14,13 +20,13 @@ In offline free roam on the supported Azimuth game build, choose **Car > Engine 
 
 For a shift run, choose **Record Shift Trace (30 s)**, close ANNA, then accelerate or slow down in free roam. The log shows consecutive HUD samples around each observed gear change, including RPM, speed, throttle, and the time between samples. The trace header records the local profile's raw Main/Shifting value, redline, and limiter. Compare the raw value with the selected difficulty setting for each run. A value of -1 indicates an unavailable read. The profile value alone cannot identify event overrides. These samples bracket the observed shift and do not expose the gearbox's internal RPM threshold. Choose **Stop Shift Trace** to end a run early.
 
-Capture a car sample at idle for ignition research. The presentation flag feeds the animation graph's engine-start input. Confirm its relation to physics before using it as an ignition state.
+A car sample includes the raw physics RPM and engine presentation flag. During the ignition playtest the tachometer displays zero while the underlying physics RPM is still available in the diagnostic.
 
 ### Findings from the test installation
 
 Five FH2 free-roam snapshots captured raw gears 3 through 5 and 4,151-5,055 RPM. The engine presentation flag was 1 in every sample. These were manual snapshots between gear changes, so they show the telemetry working and leave the exact shift thresholds and the transmission setting undetermined.
 
-The FH3 Forzavista audio bank and FMOD string table contain dedicated startup events such as `E92M3/AV_STARTUP`. The FH2 FMOD string table examined contained no matching `AV_STARTUP` entries. Both executables pass `GameInputs:EngineStart` to the car animation graph. FH3's Forzavista startup assets are a reference for presentation. An ignition adapter for FH2 still needs to control propulsion in free roam.
+The FH3 Forzavista audio bank and FMOD string table contain dedicated startup events such as `E92M3/AV_STARTUP`. The FH2 FMOD string table examined contained no matching `AV_STARTUP` entries. Both executables pass `GameInputs:EngineStart` to the car animation graph. FH3's Forzavista startup assets are a reference for presentation. The ignition playtest uses FH2's native presentation and torque paths.
 
 Both executables also register the physics settings `ShiftRPMScaleAutomaticTrans` and `FullThrottleShiftDownSafetyScale`. Those names narrow the search for the automatic shift calculation. Their registration sites do not identify a per-car runtime decision point.
 

@@ -2,6 +2,7 @@
 #include "fh2mod.h"
 #include "fh2anna.h"
 #include "game_interface.hpp"
+#include "native_ignition.hpp"
 #include "policy.hpp"
 #include "shift_trace.hpp"
 
@@ -51,11 +52,13 @@ void adjust(EngineControlTransmission transmission, float idle, float redline,
 const EngineControlPolicy policy{sizeof(EngineControlPolicy), adjust};
 
 EngineControlIgnition ignition() {
-    return game && game->ignition ? game->ignition() : ignition_unavailable;
+    return game && game->ignition ? game->ignition() : engine_control::native_ignition::state();
 }
 
 bool can_toggle(EngineControlIgnition state) {
-    return state != ignition_unavailable && game->can_toggle_ignition &&
+    if (state == ignition_unavailable) return false;
+    if (!game || !game->ignition) return engine_control::native_ignition::can_toggle();
+    return game->can_toggle_ignition &&
            game->set_ignition && game->can_toggle_ignition();
 }
 
@@ -75,7 +78,10 @@ const char* engine_label(void*, const char*) {
 
 void toggle_engine(void*, const char*) {
     const auto state = ignition();
-    if (can_toggle(state)) ignition_failed = game->set_ignition(state == ignition_off) == 0;
+    if (!can_toggle(state)) return;
+    const bool running = state == ignition_off;
+    ignition_failed = game && game->ignition ? game->set_ignition(running) == 0
+                                             : !engine_control::native_ignition::set(running);
 }
 
 EngineControlTransmission transmission() {
@@ -154,15 +160,18 @@ const char* trace_label(void*, const char*) {
 }
 
 void observe_shift(FH2Context* context, void*) {
+    if (!trace_car && !engine_control::native_ignition::needs_hud_sample()) return;
+    engine_control::CarSample sample{};
+    const bool sampled = engine_control::sample_speedometer(
+        reinterpret_cast<const void*>(context->rdi), reinterpret_cast<const void*>(context->rax), sample);
+    engine_control::native_ignition::observe_hud(sampled ? &sample : nullptr);
     if (!trace_car) return;
     const auto now = GetTickCount64();
     if (now - trace_started >= trace_duration_ms) {
         stop_trace("Shift trace finished.");
         return;
     }
-    engine_control::CarSample sample{};
-    if (!engine_control::sample_speedometer(reinterpret_cast<const void*>(context->rdi),
-                                            reinterpret_cast<const void*>(context->rax), sample)) {
+    if (!sampled) {
         shift_trace.reset();
         return;
     }
@@ -227,6 +236,11 @@ DWORD WINAPI register_menu(void*) {
             add_entry(*anna, "enginecontrol.trace", "enginecontrol", "Record Shift Trace (30 s)",
                       toggle_trace, trace_label);
             platform->log(mod, "Shift trace available.");
+            if (!game || !game->ignition) {
+                platform->log(mod, engine_control::native_ignition::install(platform, mod, base)
+                    ? "Native ignition prototype available in offline free roam."
+                    : "Native ignition prototype unavailable on this game build or hook configuration.");
+            }
         } else {
             platform->log(mod, "Shift trace unavailable on this game build or with this hook configuration.");
         }
@@ -259,7 +273,7 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     info.github_repo = "suderek22/FH2-ANNA-EngineControl";
     info.platform_version = "2.9.2";
     info.check_updates = 1;
-    info.description = "ANNA ignition and automatic drive modes, with a compatible game adapter.";
+    info.description = "ANNA ignition for offline free roam and automatic shift diagnostics.";
     info.offline_only = 1;
 
     mod = api->register_mod(&info);
