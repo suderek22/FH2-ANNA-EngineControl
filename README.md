@@ -4,15 +4,15 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.1.3 provides the ANNA menu, drive-mode selection, automatic shift calculations, and the interface for a game adapter. The game adapter still needs verified ignition and automatic shift integration for the supported FH2 build. With the DLL alone, the menu reports both controls as unavailable.
+Version 0.1.4 provides the ANNA menu, drive-mode selection, automatic shift calculations, and the interface for a game adapter. The game adapter still needs verified ignition and automatic shift integration for the supported FH2 build. With the DLL alone, the menu reports both controls as unavailable.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.1.3 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.1.4 and credits suderek in its version properties.
 
 ## Read-only game diagnostics
 
 In offline free roam on the supported Azimuth game build, choose **Car > Engine Control > Record Car Sample**. The platform log records RPM, redline, limiter, speed, throttle, raw gear, and a raw engine presentation flag for the active local car. The diagnostic only appears when the executable fingerprint and getter signatures match.
 
-For a shift run, choose **Record Shift Trace (30 s)**, close ANNA, then accelerate or slow down in free roam. The log shows consecutive HUD samples around each observed gear change, including RPM, speed, throttle, and the time between samples. Record the game's transmission setting alongside each run. These samples bracket the observed shift and do not expose the gearbox's internal RPM threshold. Choose **Stop Shift Trace** to end a run early.
+For a shift run, choose **Record Shift Trace (30 s)**, close ANNA, then accelerate or slow down in free roam. The log shows consecutive HUD samples around each observed gear change, including RPM, speed, throttle, and the time between samples. The trace header records the local profile's raw Main/Shifting value, redline, and limiter. Compare the raw value with the selected difficulty setting for each run. A value of -1 indicates an unavailable read. The profile value alone cannot identify event overrides. These samples bracket the observed shift and do not expose the gearbox's internal RPM threshold. Choose **Stop Shift Trace** to end a run early.
 
 Capture a car sample at idle for ignition research. The presentation flag feeds the animation graph's engine-start input. Confirm its relation to physics before using it as an ignition state.
 

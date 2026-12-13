@@ -19,6 +19,11 @@ constexpr auto get_car = 0x2DA060;
 constexpr auto car_vtable = 0x2C5CB80;
 constexpr auto car_state_getter = 0xF605D0;
 constexpr auto speedometer_update = 0x783E67;
+constexpr auto profile_manager = 0x34B3E18;
+constexpr auto current_profile = 0xB2BC80;
+constexpr auto profile_lookup = 0x2E11F0;
+constexpr auto destroy_variant = 0x107D880;
+constexpr auto shifting_key = 0x1DF8CA0;
 constexpr auto hud_car = 0xE8;
 constexpr auto rad_per_sec_to_rpm = 9.5492966f;
 
@@ -99,6 +104,41 @@ bool sample_local_car(const void* game_base, CarSample& sample) {
         return false;
     }
     return sampled;
+}
+
+int read_profile_shifting(const void* game_base) {
+    if (!game_base) return -1;
+    const auto base = static_cast<Bytes>(game_base);
+    constexpr std::uint8_t profile_code[]{0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x0D, 0xD5,
+                                          0xFD, 0x97, 0x02, 0xE8, 0xE0, 0x23, 0x6F, 0xFF};
+    constexpr std::uint8_t lookup_code[]{0x48, 0x8B, 0xC4, 0x48, 0x89, 0x50, 0x10,
+                                         0x57, 0x48, 0x81, 0xEC, 0xA0};
+    constexpr std::uint8_t destroy_code[]{0x48, 0x8D, 0x05, 0x39, 0xD3, 0xDF, 0x01,
+                                          0x83, 0xCA, 0xFF, 0x48, 0x89, 0x01};
+    constexpr char key[] = "Main/Shifting";
+    __try {
+        if (!read<void*>(base, player_manager) || !read<void*>(base, profile_manager) ||
+            std::memcmp(base + current_profile, profile_code, sizeof profile_code) != 0 ||
+            std::memcmp(base + profile_lookup, lookup_code, sizeof lookup_code) != 0 ||
+            std::memcmp(base + destroy_variant, destroy_code, sizeof destroy_code) != 0 ||
+            std::memcmp(base + shifting_key, key, sizeof key) != 0) return -1;
+
+        const auto address = reinterpret_cast<std::uintptr_t>(base);
+        const auto profile = reinterpret_cast<void* (*)()>(address + current_profile)();
+        if (!profile) return -1;
+
+        // CVariant: the byte getter used by the game reads +8. Type -1 means missing.
+        alignas(16) std::uint8_t variant[0x20]{};
+        reinterpret_cast<void* (*)(void*, void*, const char*)>(address + profile_lookup)(
+            profile, variant, reinterpret_cast<const char*>(base + shifting_key));
+        std::int32_t type;
+        std::memcpy(&type, variant + 0x10, sizeof type);
+        const int value = variant[8];
+        reinterpret_cast<void (*)(void*)>(address + destroy_variant)(variant);
+        return type != -1 && value <= 2 ? value : -1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
 }
 
 void* shift_probe_site(void* game_base) {

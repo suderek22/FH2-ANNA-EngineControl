@@ -112,9 +112,10 @@ void record_sample(void*, const char*) {
     char line[256];
     std::snprintf(line, sizeof line,
                   "Car sample: RPM %.0f, redline %.0f, limiter %.0f, speed %.2f m/s, "
-                  "throttle %.3f, gear raw %d, engine presentation raw %u.",
+                  "throttle %.3f, gear raw %d, engine presentation raw %u, profile shifting raw %d.",
                   sample.rpm, sample.redline, sample.limiter, sample.speed,
-                  sample.throttle, sample.gear, sample.presentation_engine);
+                  sample.throttle, sample.gear, sample.presentation_engine,
+                  engine_control::read_profile_shifting(probe_base));
     platform->log(mod, line);
 }
 
@@ -139,7 +140,12 @@ void toggle_trace(void*, const char*) {
     trace_car = sample.car;
     trace_state = sample.state;
     trace_started = GetTickCount64();
-    platform->log(mod, "Shift trace started for 30 seconds. Log records HUD samples, not shift thresholds.");
+    char line[256];
+    std::snprintf(line, sizeof line,
+                  "Shift trace started for 30 seconds: profile shifting raw %d, "
+                  "redline %.0f RPM, limiter %.0f RPM.",
+                  engine_control::read_profile_shifting(probe_base), sample.redline, sample.limiter);
+    platform->log(mod, line);
 }
 
 const char* trace_label(void*, const char*) {
