@@ -4,9 +4,9 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.2.5 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
+Version 0.2.6 is an ignition playtest for offline free roam on the supported FH2 Azimuth build. Eco and Sport still need a native automatic gearbox adapter.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.5 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.2.6 and credits suderek in its version properties.
 
 ## Ignition playtest
 
@@ -16,7 +16,7 @@ The cockpit tachometer eases up from cranking speed to live RPM on startup. The 
 
 ### FH3 Forzavista startup sound
 
-The local library contains 37 distinct FH3 Opus 1.0.125.0 recordings. The add-on resolves the active car's installed engine and displacement parts against FH2's resolved database file in read-only mode. Selection favors the same cylinder count, then weighs displacement and vehicle model year. Rotary engines use a rotary cue. Car packs and swapped engines use the same matcher when their game database records supply the required metadata. Missing metadata or a missing library falls back to native FH2 audio.
+The local library contains 48 distinct FH3 Opus 1.0.125.0 recordings. The add-on resolves the active car's installed engine and displacement parts against FH2's resolved database file in read-only mode. Selection favors the same cylinder count, then weighs displacement and vehicle model year. Rotary engines use a rotary cue. Car packs and swapped engines use the same matcher when their game database records supply the required metadata. Missing metadata or a missing library falls back to native FH2 audio.
 
 The log reports the resolved parts, engine specs, and chosen cue. The add-on checks the active driving setup on the HUD and again when cranking begins. The game audio stays in the test installation under fh2-mods/FH2ANNAEngineControl. Run tools/import_fh3_startup.py with the local GLB_Forzavista.bank, the vgmstream-cli executable, and the FH2 Azimuth folder.
 
@@ -32,7 +32,7 @@ A car sample includes the raw physics RPM and engine presentation flag. During t
 
 Five FH2 free-roam snapshots captured raw gears 3 through 5 and 4,151-5,055 RPM. The engine presentation flag was 1 in every sample. These were manual snapshots between gear changes, so they show the telemetry working and leave the exact shift thresholds and the transmission setting undetermined.
 
-The FH3 Forzavista audio bank and FMOD string table contain dedicated startup events such as `E92M3/AV_STARTUP`. The FH2 FMOD string table examined contained no matching `AV_STARTUP` entries. Both executables pass `GameInputs:EngineStart` to the car animation graph. FH3's Forzavista startup assets are a reference for presentation. The ignition playtest uses FH2's native presentation and torque paths.
+The FH3 Forzavista audio bank and FMOD string table contain dedicated startup events such as `E92M3/AV_STARTUP`. The FH2 FMOD string table examined contained no matching `AV_STARTUP` entries. Both executables pass `GameInputs:EngineStart` to the car animation graph. FH3's Forzavista startup assets are a reference for presentation. The ignition playtest uses FH2's engine audio and torque paths and preserves the native car state for cockpit accessories.
 
 Both executables also register the physics settings `ShiftRPMScaleAutomaticTrans` and `FullThrottleShiftDownSafetyScale`. Those names narrow the search for the automatic shift calculation. Their registration sites do not identify a per-car runtime decision point.
 
