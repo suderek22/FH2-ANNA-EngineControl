@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(FH2ANNAEngineControl VERSION 0.1.0 LANGUAGES CXX)
+project(FH2ANNAEngineControl VERSION 0.1.1 LANGUAGES CXX)
 
 include(CTest)
 add_library(engine_control_policy INTERFACE)
@@ -29,7 +29,7 @@ if(BUILD_FH2_ADDON)
 
     enable_language(RC)
     configure_file(src/version.rc.in version.rc @ONLY)
-    add_library(FH2ANNAEngineControl MODULE src/mod.cpp "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+    add_library(FH2ANNAEngineControl MODULE src/mod.cpp src/car_probe.cpp "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
     target_include_directories(FH2ANNAEngineControl PRIVATE
         "${fh2_anna_SOURCE_DIR}/include" "${fh2_anna_SOURCE_DIR}/platform/include")
     target_compile_definitions(FH2ANNAEngineControl PRIVATE ENGINE_CONTROL_VERSION="${PROJECT_VERSION}")
@@ -37,6 +37,7 @@ if(BUILD_FH2_ADDON)
     set_target_properties(FH2ANNAEngineControl PROPERTIES PREFIX ""
         MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     if(MINGW)
+        target_compile_options(FH2ANNAEngineControl PRIVATE -fms-extensions)
         target_link_options(FH2ANNAEngineControl PRIVATE -static)
     endif()
     install(TARGETS FH2ANNAEngineControl RUNTIME DESTINATION fh2-mods LIBRARY DESTINATION fh2-mods)

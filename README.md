@@ -4,9 +4,15 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.1.0 provides the ANNA menu, drive-mode selection, automatic shift calculations, and the interface for a game adapter. The game adapter still needs verified ignition and automatic shift integration for the supported FH2 build. With the DLL alone, the menu reports both controls as unavailable.
+Version 0.1.1 provides the ANNA menu, drive-mode selection, automatic shift calculations, and the interface for a game adapter. The game adapter still needs verified ignition and automatic shift integration for the supported FH2 build. With the DLL alone, the menu reports both controls as unavailable.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.1.0 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.1.1 and credits suderek in its version properties.
+
+## Read-only game diagnostics
+
+In offline free roam on the supported Azimuth game build, choose **Car > Engine Control > Record Car Sample**. The platform log records RPM, redline, limiter, speed, throttle, raw gear, and a raw engine presentation flag for the active local car. The diagnostic only appears when the executable fingerprint and getter signatures match.
+
+Capture samples at idle and just before and after a shift, with the game's transmission setting recorded alongside them. The presentation flag feeds the animation graph's engine-start input. Confirm its relation to physics before using it as an ignition state.
 
 ## Build and test
 

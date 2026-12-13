@@ -1,9 +1,11 @@
+#include "car_probe.hpp"
 #include "fh2mod.h"
 #include "fh2anna.h"
 #include "game_interface.hpp"
 #include "policy.hpp"
 
 #include <atomic>
+#include <cstdio>
 #include <windows.h>
 
 namespace {
@@ -12,6 +14,7 @@ using engine_control::Mode;
 
 const FH2ModApi* platform;
 FH2Mod* mod;
+const void* probe_base;
 const EngineControlGame* game;
 std::atomic<Mode> drive_mode{Mode::normal};
 bool ignition_failed;
@@ -94,6 +97,21 @@ void select_mode(void* user, const char*) {
     }
 }
 
+void record_sample(void*, const char*) {
+    engine_control::CarSample sample{};
+    if (!engine_control::sample_local_car(probe_base, sample)) {
+        platform->log(mod, "Car sample unavailable.");
+        return;
+    }
+    char line[256];
+    std::snprintf(line, sizeof line,
+                  "Car sample: RPM %.0f, redline %.0f, limiter %.0f, speed %.2f m/s, "
+                  "throttle %.3f, gear raw %d, engine presentation raw %u.",
+                  sample.rpm, sample.redline, sample.limiter, sample.speed,
+                  sample.throttle, sample.gear, sample.presentation_engine);
+    platform->log(mod, line);
+}
+
 void add_entry(const FH2AnnaApi& anna, const char* key, const char* parent, const char* label,
                FH2AnnaChooseFn choose = nullptr, FH2AnnaLabelFn label_now = nullptr,
                FH2AnnaShownFn shown = nullptr, void* user = nullptr) {
@@ -126,6 +144,14 @@ DWORD WINAPI register_menu(void*) {
     if (adapter && adapter->size >= sizeof(EngineControlGame)) game = adapter;
 
     add_entry(*anna, "enginecontrol", "car", "Engine Control");
+    const auto base = platform->wait_for_code(120000);
+    if (engine_control::supports_car_probe(base)) {
+        probe_base = base;
+        platform->log(mod, "Car diagnostics matched the FH2 executable.");
+        add_entry(*anna, "enginecontrol.sample", "enginecontrol", "Record Car Sample", record_sample);
+    } else {
+        platform->log(mod, "Car diagnostics unavailable on this game build.");
+    }
     add_entry(*anna, "enginecontrol.ignition", "enginecontrol", "Engine",
               toggle_engine, engine_label);
     add_entry(*anna, "enginecontrol.drive", "enginecontrol", "Drive Mode",
