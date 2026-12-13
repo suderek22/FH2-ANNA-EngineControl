@@ -1,76 +1,83 @@
 # FH2-ANNA Engine Control
 
-An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu. See the [specification](specification.md) for the intended in-game behavior.
+**Version 0.5.6 · Forza Horizon 2 on Azimuth · Offline free roam**
 
-## Development status
+Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or set a cruising speed. Everything you use while driving is in **ANNA → Car → Engine Control**.
 
-Version 0.5.6 adds optional automatic skip downshifts and shows the configured cruise speed steps in ANNA.
+![Player controls. Use ANNA for ignition, drive modes and cruise. Use MODS for starter volume, cruise settings and optional skip downshifts.](docs/graphics/controls.png)
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.5.6 and credits suderek in its version properties.
+## What you can do in ANNA
 
-## Automatic shift modes
+| Menu | What it does |
+| --- | --- |
+| **Engine On / Engine Off** | Stop the engine while stationary. After a 1.5-second lockout, start it again while stopped or rolling. Supported cockpit displays and gauges follow the ignition, and locally imported starter audio is matched to the installed engine. |
+| **Drive Mode** | Choose **Sport**, **Normal**, **Eco**, or **Auto** for the automatic gearbox. |
+| **Cruise Control** | Capture your current speed, use the signed **+ / −** rows to adjust the target, or select **Restore last speed**. Brake or select **Cruise On** to cancel. |
 
-In offline driving, open **ANNA > Car > Engine Control > Drive Mode**. Sport keeps the stock automatic schedule. Normal uses 75% of each stock upshift and downshift RPM threshold, and Eco uses 50%. Sport is selected by default. Manual and Manual with Clutch use the game's original shift behavior. A selected mode takes effect when the game next evaluates an ordinary automatic shift.
+Cruise works in offline free roam from **18 km/h** (about **11 mph**). It can ease off the throttle on a downhill stretch. Use the brake when you need to slow down.
 
-Auto uses Eco below 60% throttle, Normal from 60% to below 80%, and Sport from 80% upward. It enters Normal from Eco after one continuous second in the Normal band. Sport engages immediately. It drops to a lower band after throttle has stayed below that boundary for the configured delay. Set `AutoModeDropDelaySeconds` under `[DriveMode]` in `fh2-mods/FH2ANNAEngineControl.ini`. The default is 5 seconds, and accepted values range from 3 to 10 seconds. Restart Azimuth after changing the delay.
+### Choose a drive mode
 
-Enable **Skip gears on downshift** under **Pause > MODS > YOUR MODS > FH2 ANNA Engine Control**, or set `SkipDownshifts=1` under `[DriveMode]` in the INI. It defaults to off. When FH2 requests a downshift, the add-on can choose a lower gear directly if the intermediate gear would still be below its downshift threshold. The target must pass the engine RPM and upshift checks.
+![Eco uses 50% of stock shift points, Normal 75%, and Sport 100%. Auto selects Eco below 60% throttle, Normal from 60% to below 80%, and Sport at 80% or higher.](docs/graphics/drive-modes.png)
 
-## Ignition playtest
+**Sport** is the default and uses FH2's stock automatic shift points. **Normal** uses **75%** and **Eco** uses **50%** of stock for both upshifts and downshifts. Manual and Manual with Clutch keep their original shifting behavior.
 
-With the driving HUD enabled, stop on level ground in offline free roam. Open **ANNA > Car > Engine Control > Engine On**. The tachometer goes to zero and the local car receives zero engine torque. The car can still roll on a slope. Wait 1.5 seconds after shutdown, then select **Engine Off**. You can start the engine while the car is rolling. The starter sound and gauge animation run during a 650 ms cranking phase. FH2 starts its native engine audio while the recorded starter is still playing. Torque returns when the engine catches. The add-on releases the torque override if the local car or driving context changes.
+In **Auto**, a brief tap in the Normal band keeps you in Eco. Hold 60–79% throttle for a second to enter Normal, or reach 80% to enter Sport immediately. Dropping to a lower mode requires staying below its boundary for **5 seconds** by default. Change the delay to **3–10 seconds** in the INI.
 
-Cockpit information displays wired to the native ignition flag turn off until the engine catches. The cockpit tachometer eases up from cranking speed to live RPM on startup. The fuel needle fades down on shutdown and rises during cranking. The starter cue comes from the local FH3 sound library when the installed engine can be matched. It suppresses the engine torque fed into the drivetrain while the engine is off and leaves the internal physics simulation running. The platform log records the commands and the first accelerator sample while off, including the number of torque calculations intercepted.
+### Use the cruise shortcut
 
-### FH3 Forzavista startup sound
+![A single press resumes, engages, or cancels cruise. A double press sets the current speed. Braking cancels cruise.](docs/graphics/cruise-shortcut.png)
 
-The local library contains 48 distinct FH3 Opus 1.0.125.0 recordings. The add-on resolves the active car's installed engine and displacement parts against FH2's resolved database file in read-only mode. Selection favors the same cylinder count, then weighs displacement and vehicle model year. Rotary engines use a rotary cue. Car packs and swapped engines use the same matcher when their game database records supply the required metadata. Missing metadata or a missing library falls back to native FH2 audio.
+Bind **Left Stick click**, **Right Stick click**, **LB**, or **Back** from MODS. A **single press** cancels active cruise, resumes the previous target, or captures the current speed on first use. A **double press** within 350 ms sets the current speed, including while cruise is already active. The original FH2 action assigned to the button still works.
 
-The log reports the resolved parts, engine specs, and chosen cue. The add-on checks the active driving setup on the HUD and again when cranking begins. The game audio stays in the test installation under fh2-mods/FH2ANNAEngineControl. Run tools/import_fh3_startup.py with the local GLB_Forzavista.bank, the vgmstream-cli executable, and the FH2 Azimuth folder.
+## What you can change in MODS
 
-Change **Starter volume** under **Pause > MODS > YOUR MODS > FH2 ANNA Engine Control**. It applies to the next recorded starter cue and saves to `fh2-mods/FH2ANNAEngineControl.ini`. You can edit the INI directly while Azimuth is closed. Use 0 to mute the recordings or 1 for full volume.
+Open **Pause → MODS → YOUR MODS → FH2 ANNA Engine Control**.
+
+| Setting | What it changes | Default |
+| --- | --- | --- |
+| **Starter volume** | Volume for locally imported starter recordings. | 20% |
+| **Cruise speed step** | Choose 2, 5, or 10 km/h, or 1, 3, or 5 mph. ANNA shows the step in the game's units. | 5 km/h or 3 mph |
+| **Cruise shortcut** | Choose the controller button for single-press and double-press cruise actions. | Off |
+| **Cruise HUD indicator** | Show the icon and set speed beside the speedometer after preparing the local HUD. The icon is grey when idle and green when engaged. | On |
+| **Skip gears on downshift** | Let the automatic gearbox go directly to a lower gear when another downshift would otherwise follow, such as 5th → 3rd. | Off |
+
+The add-on creates `fh2-mods/FH2ANNAEngineControl.ini`. Close Azimuth before editing it. Two drive-mode options are shown below.
 
 ```ini
-[Audio]
-StarterVolume=0.2
-
 [DriveMode]
 AutoModeDropDelaySeconds=5
+SkipDownshifts=0
 ```
 
-## Cruise control playtest
+## Requirements
 
-In offline free roam, open **ANNA > Car > Engine Control > Cruise Control** while driving at least 18 km/h (about 11 mph). Turn cruise on to capture current speed. Adjust the target using the signed speed-step rows, such as **+5 km/h** and **-5 km/h**. Press the brake or select **Cruise On** again to cancel and remember the target. **Restore last speed** resumes that target.
+- **Forza Horizon 2** for Azimuth on Windows, game build **1.0.0.64**.
+- **Azimuth 1.0.4** and [FH2 Mod Platform 2.9.2 or newer](https://fh2mods.com/mods/fh2-mod-platform).
+- **[FH2 ANNA](https://fh2mods.com/mods/fh2-anna)** with menu interface v4 or newer. The platform's `DWrite.dll` goes beside `azimuth.exe` and `FH2ANNA.dll` goes in `fh2-mods`. [FH2 ANNA installation guide](https://fh2mods.com/developers/docs/anna)
 
-**Cruise speed step** and **Cruise shortcut** are on the mod's **YOUR MODS** page. The shortcut is off by default. Choose LS, RS, LB, or Back. Press once to resume, engage, or cancel. Press twice within 350 ms to activate cruise at your current speed or retarget it while active. A single press takes effect after the double-press window. FH2 still receives the chosen button, so any action assigned to it remains active. The playtest supports throttle-only speed control. The [cruise control implementation plan](cruise-control-plan.md) documents the driving behavior.
+## Installation
 
-### Cruise HUD indicator
+1. Close Azimuth and extract the release ZIP.
+2. Copy **`FH2ANNAEngineControl.dll`** into **`fh2-mods`**, beside `FH2ANNA.dll`.
+3. Launch FH2 through Azimuth, enter offline free roam, and open **ANNA → Car → Engine Control**.
 
-Use **Cruise HUD indicator** on the mod's **YOUR MODS** page. The icon sits below the assist indicators on the analog dial and at the upper-left of the digital speedometer. It is light grey when cruise is off. When cruise is active, it lights up and shows the set speed in the speedometer's units.
+On update, replace the DLL in the same folder. Your INI and optional local assets are stored separately.
 
-Prepare the local speedometer control once before launching Azimuth. Run `tools/install_cruise_hud.py` with your local FH2 `Mount/media/UI.zip` and Azimuth folder. If NitroSystem is enabled, also pass `--nitro-dll` with the local `fh2-mods/FnFNitro.dll` so the prepared control includes its gauge. Repeat when changing the NitroSystem installation. Cruise remains usable through ANNA when the local control is absent.
+### Optional cruise HUD and starter audio
 
-## Game integration notes
+The ZIP contains the add-on DLL, player instructions, and licence. To add the optional visuals and audio, get the [tools from this repository](tools) and use your local game files. In the examples below, replace the quoted placeholders with your own paths.
 
-The FH3 Forzavista audio bank and FMOD string table contain dedicated startup events such as `E92M3/AV_STARTUP`. The FH2 FMOD string table examined contained no matching `AV_STARTUP` entries. Both executables pass `GameInputs:EngineStart` to the car animation graph. FH3's Forzavista startup assets are a reference for presentation. The ignition playtest uses FH2's engine audio and torque paths and preserves the native car state for cockpit accessories.
-
-Both executables also register the physics settings `ShiftRPMScaleAutomaticTrans` and `FullThrottleShiftDownSafetyScale`. The shift adapter uses the runtime per-gear upshift and downshift comparisons in the local car's automatic transmission path.
-
-## Build and test
-
-Build for Windows x64 using CMake 3.21+ and a Windows C++ toolchain. CMake fetches pinned FH2-ANNA and FH2 Mod Platform headers.
+**Cruise speedometer badge.** Run this once before launching Azimuth. With NitroSystem enabled, add `--nitro-dll "<path to FnFNitro.dll>"` to preserve its gauge. Cruise still works from ANNA without the badge.
 
 ```powershell
-cmake -S . -B build
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
-cmake --install build --config Release --prefix dist
+python tools/install_cruise_hud.py "<FH2 Mount/media/UI.zip>" "<Azimuth folder>"
 ```
 
-The install step writes `dist/fh2-mods/FH2ANNAEngineControl.dll`. The add-on targets FH2 Mod Platform 2.9.2 or newer and requires FH2-ANNA's menu interface v4 or newer. Use `-DBUILD_FH2_ADDON=OFF` for a policy-only build.
+**FH3 Forzavista starters.** Use the local `GLB_Forzavista.bank` from FH3 Opus **1.0.125.0** and [vgmstream CLI](https://github.com/vgmstream/vgmstream/releases). The importer builds a library of 48 cues. FH2 uses its native audio when a cue is unavailable.
 
-## Game adapter
+```powershell
+python tools/import_fh3_startup.py "<FH3 GLB_Forzavista.bank>" "<vgmstream-cli.exe>" "<Azimuth folder>"
+```
 
-The two versioned platform interfaces are declared in [game_interface.hpp](src/game_interface.hpp). The adapter publishes the game interface by the end of its initialization. ANNA calls it on the game thread to read the active car, check whether ignition can change, and request a change. The adapter must recheck the active driving context for either command and require the car to be stationary for shutdown.
-
-The adapter calls the policy interface at ordinary automatic shift decisions with the current stock RPM thresholds. It retains responsibility for stock kickdown, protection rules, and other special decisions. The adapter scales both thresholds by 0.50 in Eco, 0.75 in Normal, and 1.00 in Sport. Manual and Manual with Clutch use the original thresholds.
+Made by **suderek** · [MIT licence](LICENSE)
