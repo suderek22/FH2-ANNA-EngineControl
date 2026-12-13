@@ -4,9 +4,9 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.1.2 provides the ANNA menu, drive-mode selection, automatic shift calculations, and the interface for a game adapter. The game adapter still needs verified ignition and automatic shift integration for the supported FH2 build. With the DLL alone, the menu reports both controls as unavailable.
+Version 0.1.3 provides the ANNA menu, drive-mode selection, automatic shift calculations, and the interface for a game adapter. The game adapter still needs verified ignition and automatic shift integration for the supported FH2 build. With the DLL alone, the menu reports both controls as unavailable.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.1.2 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.1.3 and credits suderek in its version properties.
 
 ## Read-only game diagnostics
 

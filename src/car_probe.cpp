@@ -102,15 +102,8 @@ bool sample_local_car(const void* game_base, CarSample& sample) {
 }
 
 void* shift_probe_site(void* game_base) {
-    if (!game_base) return nullptr;
-    auto* site = static_cast<std::uint8_t*>(game_base) + speedometer_update;
-    constexpr std::uint8_t code[]{0x48, 0x8B, 0x9F, 0xE0, 0, 0, 0, 0x48,
-                                  0x8B, 0xC8, 0xFF, 0x92, 0xA0, 1, 0, 0};
-    __try {
-        return std::memcmp(site, code, sizeof code) == 0 ? site : nullptr;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return nullptr;
-    }
+    // The platform validates the instruction and can join an existing hook at this site.
+    return game_base ? static_cast<std::uint8_t*>(game_base) + speedometer_update : nullptr;
 }
 
 bool sample_speedometer(const void* hud, const void* state, CarSample& sample) {
