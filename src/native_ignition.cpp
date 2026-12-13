@@ -2,6 +2,7 @@
 #include "fh2mod.h"
 #include "audio_resources.h"
 #include "ignition_timing.hpp"
+#include "startup_audio.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -53,7 +54,7 @@ std::atomic<const void*> gauge_physics{};
 std::atomic<float> parked_fuel{};
 std::atomic<float> shutdown_rpm{};
 HMODULE audio_module;
-std::filesystem::path startup_audio;
+
 bool throttle_logged;
 std::uint64_t last_context_check;
 
@@ -142,25 +143,14 @@ float read_fuel(const CarSample& car) {
     }
 }
 
-void load_audio_paths() {
+void load_audio_paths(void* game_base) {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             reinterpret_cast<LPCWSTR>(&audio_module), &audio_module)) return;
     wchar_t path[32768];
     const auto length = GetModuleFileNameW(audio_module, path, ARRAYSIZE(path));
     if (length == 0 || length >= ARRAYSIZE(path)) return;
-    startup_audio = std::filesystem::path(path).parent_path() / L"FH2ANNAEngineControl" / L"startup.wav";
-}
-
-void play_startup() {
-    if (startup_audio.empty() || GetFileAttributesW(startup_audio.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        platform->log(owner, "Local startup WAV unavailable; using FH2 engine presentation audio.");
-        return;
-    }
-    if (PlaySoundW(startup_audio.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT)) {
-        platform->log(owner, "Playing local ignition startup WAV.");
-    } else {
-        platform->log(owner, "Local startup WAV playback failed.");
-    }
+    const auto directory = std::filesystem::path(path).parent_path() / L"FH2ANNAEngineControl";
+    startup_audio::install(platform, owner, game_base, directory.c_str());
 }
 
 void play_shutdown() {
@@ -272,7 +262,7 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
     owner = mod;
     base = reinterpret_cast<Address>(game_base);
     if (!signatures_match()) return false;
-    load_audio_paths();
+
     struct GaugeHook {
         Address address;
         const char* name;
@@ -305,6 +295,7 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
         while (enabled > 0) platform->disable_hooks(owner, hooks[--enabled]);
         return false;
     }
+    load_audio_paths(game_base);
     available = true;
     return true;
 }
@@ -346,7 +337,7 @@ bool set(bool running) {
         if (!phase.can_start(now) || car.car != switched_off_car ||
             car.state != switched_off_physics.load() || car.presentation_engine) return false;
         enter_phase(IgnitionPhase::cranking, now);
-        play_startup();
+        startup_audio::play(car);
         platform->log(owner, "Ignition cranking; drivetrain torque remains suppressed.");
         return true;
     }

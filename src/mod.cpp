@@ -5,6 +5,7 @@
 #include "native_ignition.hpp"
 #include "policy.hpp"
 #include "shift_trace.hpp"
+#include "startup_audio.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -163,11 +164,13 @@ const char* trace_label(void*, const char*) {
 }
 
 void observe_shift(FH2Context* context, void*) {
-    if (!trace_car && !engine_control::native_ignition::needs_hud_sample()) return;
+    if (!trace_car && !engine_control::native_ignition::needs_hud_sample() &&
+        !engine_control::startup_audio::needs_hud_sample()) return;
     engine_control::CarSample sample{};
     const bool sampled = engine_control::sample_speedometer(
         reinterpret_cast<const void*>(context->rdi), reinterpret_cast<const void*>(context->rax), sample);
     engine_control::native_ignition::observe_hud(sampled ? &sample : nullptr);
+    engine_control::startup_audio::observe(sampled ? &sample : nullptr);
     if (!trace_car) return;
     const auto now = GetTickCount64();
     if (now - trace_started >= trace_duration_ms) {
