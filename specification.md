@@ -2,7 +2,7 @@
 
 ## Overview
 
-Engine Control is an add-on for the FH2-ANNA mod in Forza Horizon 2. It adds manual ignition control and three drive modes that change when the automatic gearbox shifts. Both features apply to the player-controlled car.
+Engine Control is an add-on for the FH2-ANNA mod in Forza Horizon 2. It adds manual ignition control and four drive modes that change when the automatic gearbox shifts. Both features apply to the player-controlled car.
 
 ## ANNA controls
 
@@ -10,10 +10,10 @@ Add an **Engine Control** submenu to FH2-ANNA with these entries:
 
 | Entry | Action |
 | --- | --- |
-| Engine | Show **On** or **Off** and offer **Start Engine** or **Stop Engine** as appropriate. |
-| Drive Mode | Select **Eco**, **Normal**, or **Sport** and highlight the current selection. |
+| Engine | Show **Engine On** or **Engine Off**. Selecting the row requests the opposite state. |
+| Drive Mode | Select **Eco**, **Normal**, **Sport**, or **Auto** and highlight the current selection. |
 
-Show the engine state after the game confirms the command. If the command is unavailable or fails, keep the displayed state in sync with the car and show a short reason when available. With manual transmission selected, show that the drive mode applies when Automatic is enabled.
+Show the engine state after the game confirms the command. If the command is unavailable or fails, keep the displayed state in sync with the car and retain the current label. With manual transmission selected, show that the drive mode applies when Automatic is enabled.
 
 ## Engine start and stop
 
@@ -29,6 +29,9 @@ Show the engine state after the game confirms the command. If the command is una
 | **Eco** | 50% of the stock threshold | 50% of the stock threshold |
 | **Normal** | 75% of the stock threshold | 75% of the stock threshold |
 | **Sport** | Stock threshold | Stock threshold |
+| **Auto** | Use the active throttle band's threshold | Use the active throttle band's threshold |
+
+Auto uses Eco below 50% throttle, Normal from 50% to below 80%, and Sport at 80% or higher. Higher bands apply immediately. Lower bands require throttle to stay below the relevant boundary for the duration specified by `[DriveMode] AutoModeDropDelaySeconds` in the INI file. The default is 3 seconds and the supported range is 3 to 10 seconds.
 
 - Keep the stock speed and gear limits, kickdown behavior, and over-rev protection. Where a stock protection rule takes priority, let it determine the shift.
 - Scale the stock thresholds for each gear and driving condition. Verify that adjacent gears do not repeatedly shift back and forth during ordinary driving.

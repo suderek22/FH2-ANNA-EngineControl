@@ -1,3 +1,4 @@
+#include "auto_drive_mode.hpp"
 #include "car_probe.hpp"
 #include "fh2mod.h"
 #include "fh2anna.h"
@@ -6,6 +7,7 @@
 #include "native_shift.hpp"
 #include "policy.hpp"
 #include "startup_audio.hpp"
+#include "settings.hpp"
 
 #include <atomic>
 #include <windows.h>
@@ -18,7 +20,17 @@ const FH2ModApi* platform;
 FH2Mod* mod;
 const EngineControlGame* game;
 std::atomic<Mode> drive_mode{Mode::sport};
-bool ignition_failed;
+std::atomic<Mode> auto_band{Mode::sport};
+std::atomic<bool> reset_auto_band{};
+engine_control::AutoDriveMode auto_mode;
+const void* auto_car;
+const void* auto_state;
+std::uint64_t last_auto_sample;
+
+Mode effective_mode() {
+    const auto selected = drive_mode.load();
+    return selected == Mode::automatic ? auto_band.load() : selected;
+}
 
 struct ModeRow {
     Mode mode;
@@ -31,13 +43,14 @@ ModeRow modes[] = {
     {Mode::eco, "enginecontrol.eco", "Eco", "Eco (selected)"},
     {Mode::normal, "enginecontrol.normal", "Normal", "Normal (selected)"},
     {Mode::sport, "enginecontrol.sport", "Sport", "Sport (selected)"},
+    {Mode::automatic, "enginecontrol.auto", "Auto", "Auto (selected)"},
 };
 
 void adjust(EngineControlTransmission transmission, float idle, float redline,
             float* upshift, float* downshift) {
     if (transmission != transmission_automatic || !upshift || !downshift) return;
     const auto points = engine_control::shift_points(
-        drive_mode.load(), engine_control::Transmission::automatic,
+        effective_mode(), engine_control::Transmission::automatic,
         {*upshift, *downshift}, idle, redline);
     *upshift = points.upshift;
     *downshift = points.downshift;
@@ -57,28 +70,20 @@ bool can_toggle(EngineControlIgnition state) {
 }
 
 const char* engine_label(void*, const char*) {
-    const auto state = ignition();
-    if (state == ignition_unavailable) return "Engine control unavailable";
-    if (!game || !game->ignition) {
-        if (const auto* label = engine_control::native_ignition::transition_label()) return label;
-    }
-    if (ignition_failed) {
-        return state == ignition_on ? "Engine On (command failed)"
-                                    : "Engine Off (command failed)";
-    }
-    if (!can_toggle(state)) {
-        return state == ignition_on ? "Engine On (action unavailable)"
-                                    : "Engine Off (action unavailable)";
-    }
-    return state == ignition_on ? "Engine On - Stop Engine" : "Engine Off - Start Engine";
+    return ignition() == ignition_on ? "Engine On" : "Engine Off";
+}
+
+int engine_shown(void*, const char*) {
+    return ignition() != ignition_unavailable;
 }
 
 void toggle_engine(void*, const char*) {
     const auto state = ignition();
     if (!can_toggle(state)) return;
     const bool running = state == ignition_off;
-    ignition_failed = game && game->ignition ? game->set_ignition(running) == 0
-                                             : !engine_control::native_ignition::set(running);
+    const bool succeeded = game && game->ignition ? game->set_ignition(running) != 0
+                                                  : engine_control::native_ignition::set(running);
+    if (!succeeded) platform->log(mod, "Ignition command rejected.");
 }
 
 EngineControlTransmission transmission() {
@@ -103,18 +108,45 @@ const char* mode_label(void* user, const char*) {
 
 void select_mode(void* user, const char*) {
     if (transmission() != transmission_unavailable) {
-        drive_mode.store(static_cast<const ModeRow*>(user)->mode);
+        const auto selected = static_cast<const ModeRow*>(user)->mode;
+        if (selected == Mode::automatic && drive_mode.load() != selected) {
+            reset_auto_band.store(true);
+            auto_band.store(Mode::sport);
+        }
+        drive_mode.store(selected);
     }
 }
 
+void observe_auto_mode(const engine_control::CarSample* sample) {
+    if (drive_mode.load() != Mode::automatic) return;
+    if (!sample || transmission() != transmission_automatic) {
+        auto_mode.reset();
+        auto_car = nullptr;
+        auto_state = nullptr;
+        auto_band.store(Mode::sport);
+        return;
+    }
+    const auto now = GetTickCount64();
+    if (reset_auto_band.exchange(false) || sample->car != auto_car || sample->state != auto_state ||
+        now - last_auto_sample > 750) {
+        auto_mode.reset();
+        auto_car = sample->car;
+        auto_state = sample->state;
+    }
+    last_auto_sample = now;
+    auto_band.store(auto_mode.update(sample->throttle, now, engine_control::settings::auto_mode_drop_delay_ms()));
+}
+
 void observe_driving(FH2Context* context, void*) {
-    if (!engine_control::native_shift::needs_hud_sample() &&
+    if (drive_mode.load() != Mode::automatic &&
+        !engine_control::native_shift::needs_hud_sample() &&
         !engine_control::native_ignition::needs_hud_sample() &&
         !engine_control::startup_audio::needs_hud_sample()) return;
     engine_control::CarSample sample{};
     const bool sampled = engine_control::sample_speedometer(
         reinterpret_cast<const void*>(context->rdi), reinterpret_cast<const void*>(context->rax), sample);
     engine_control::native_shift::observe_hud(sampled ? &sample : nullptr);
+    observe_auto_mode(sampled ? &sample : nullptr);
     engine_control::native_ignition::observe_hud(sampled ? &sample : nullptr);
     engine_control::startup_audio::observe(sampled ? &sample : nullptr);
 }
@@ -158,7 +190,7 @@ DWORD WINAPI register_menu(void*) {
                                                 observe_driving, nullptr);
         if (hook && platform->enable_hooks(mod, hook)) {
             if (!game || !game->transmission) {
-                platform->log(mod, engine_control::native_shift::install(platform, mod, base, drive_mode)
+                platform->log(mod, engine_control::native_shift::install(platform, mod, base, effective_mode)
                     ? "Native automatic shift modes available."
                     : "Native automatic shift modes unavailable on this game build or hook configuration.");
             }
@@ -173,8 +205,8 @@ DWORD WINAPI register_menu(void*) {
     } else {
         platform->log(mod, "Local car integration unavailable on this game build.");
     }
-    add_entry(*anna, "enginecontrol.ignition", "enginecontrol", "Engine",
-              toggle_engine, engine_label);
+    add_entry(*anna, "enginecontrol.ignition", "enginecontrol", "Engine Off",
+              toggle_engine, engine_label, engine_shown);
     add_entry(*anna, "enginecontrol.drive", "enginecontrol", "Drive Mode",
               nullptr, drive_label, modes_shown);
     for (auto& row : modes) {
@@ -185,6 +217,28 @@ DWORD WINAPI register_menu(void*) {
               [](void*, const char*) {}, nullptr,
               [](void*, const char*) -> int { return !modes_shown(nullptr, nullptr); });
     return 0;
+}
+
+void change_starter_volume(void*, const char*, float value) {
+    if (!engine_control::settings::set_starter_volume(value)) {
+        platform->log(mod, "Could not save StarterVolume to the INI file.");
+    }
+}
+
+void register_starter_slider() {
+    FH2Setting slider{};
+    slider.size = sizeof slider;
+    slider.key = "StarterVolume";
+    slider.label = "Starter volume";
+    slider.description = "Volume of the recorded engine starter, from 0 to 100 percent.";
+    slider.kind = FH2_SETTING_SLIDER;
+    slider.min = 0.0f;
+    slider.max = 1.0f;
+    slider.step = 0.01f;
+    slider.slider_value = engine_control::settings::starter_volume();
+    slider.display_scale = 100.0f;
+    slider.on_slide = change_starter_volume;
+    platform->add_setting(mod, &slider);
 }
 
 } // namespace
@@ -205,6 +259,8 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     mod = api->register_mod(&info);
     if (!mod) return 0;
     platform = api;
+    engine_control::settings::load();
+    register_starter_slider();
     api->publish_interface(mod, ENGINE_CONTROL_POLICY_INTERFACE, 1, &policy);
 
     const HANDLE worker = CreateThread(nullptr, 0, register_menu, nullptr, 0, nullptr);

@@ -4,17 +4,19 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.3.1 adds playable automatic shift modes on the supported FH2 Azimuth build.
+Version 0.4.0 adds throttle-based Auto mode and an in-game starter volume slider.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.3.1 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.4.0 and credits suderek in its version properties.
 
 ## Automatic shift modes
 
 In offline driving, open **ANNA > Car > Engine Control > Drive Mode**. Sport keeps the stock automatic schedule. Normal uses 75% of each stock upshift and downshift RPM threshold, and Eco uses 50%. Sport is selected by default. Manual and Manual with Clutch use the game's original shift behavior. A selected mode takes effect when the game next evaluates an ordinary automatic shift.
 
+Auto uses Eco below 50% throttle, Normal from 50% to below 80%, and Sport from 80% upward. It moves to a higher band immediately. It drops to a lower band after throttle has stayed below that boundary for the configured delay. Set `AutoModeDropDelaySeconds` under `[DriveMode]` in `fh2-mods/FH2ANNAEngineControl.ini`. The default is 3 seconds, and accepted values range from 3 to 10 seconds. Restart Azimuth after changing the delay.
+
 ## Ignition playtest
 
-With the driving HUD enabled, stop on level ground in offline free roam. Open **ANNA > Car > Engine Control > Engine On - Stop Engine**. The tachometer goes to zero and the local car receives zero engine torque. The car can still roll on a slope. Wait 1.5 seconds after shutdown, then select **Engine Off - Start Engine**. You can start the engine while the car is rolling. The starter sound and gauge animation run during a 650 ms cranking phase. FH2 starts its native engine audio while the recorded starter is still playing. Torque returns when the engine catches. The add-on releases the torque override if the local car or driving context changes.
+With the driving HUD enabled, stop on level ground in offline free roam. Open **ANNA > Car > Engine Control > Engine On**. The tachometer goes to zero and the local car receives zero engine torque. The car can still roll on a slope. Wait 1.5 seconds after shutdown, then select **Engine Off**. You can start the engine while the car is rolling. The starter sound and gauge animation run during a 650 ms cranking phase. FH2 starts its native engine audio while the recorded starter is still playing. Torque returns when the engine catches. The add-on releases the torque override if the local car or driving context changes.
 
 Cockpit information displays wired to the native ignition flag turn off until the engine catches. The cockpit tachometer eases up from cranking speed to live RPM on startup. The fuel needle fades down on shutdown and rises during cranking. The starter cue comes from the local FH3 sound library when the installed engine can be matched. It suppresses the engine torque fed into the drivetrain while the engine is off and leaves the internal physics simulation running. The platform log records the commands and the first accelerator sample while off, including the number of torque calculations intercepted.
 
@@ -24,11 +26,14 @@ The local library contains 48 distinct FH3 Opus 1.0.125.0 recordings. The add-on
 
 The log reports the resolved parts, engine specs, and chosen cue. The add-on checks the active driving setup on the HUD and again when cranking begins. The game audio stays in the test installation under fh2-mods/FH2ANNAEngineControl. Run tools/import_fh3_startup.py with the local GLB_Forzavista.bank, the vgmstream-cli executable, and the FH2 Azimuth folder.
 
-Starter volume is set in `fh2-mods/FH2ANNAEngineControl.ini`. The add-on creates the file on first run. Restart Azimuth after editing it. The setting controls only the recorded starter cues. Use 0 to mute them or 1 for full volume.
+Change **Starter volume** under **Pause > MODS > YOUR MODS > FH2 ANNA Engine Control**. It applies to the next recorded starter cue and saves to `fh2-mods/FH2ANNAEngineControl.ini`. You can edit the INI directly while Azimuth is closed. Use 0 to mute the recordings or 1 for full volume.
 
 ```ini
 [Audio]
 StarterVolume=0.5
+
+[DriveMode]
+AutoModeDropDelaySeconds=3
 ```
 
 ## Game integration notes

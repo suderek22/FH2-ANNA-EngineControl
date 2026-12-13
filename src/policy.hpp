@@ -4,7 +4,7 @@
 
 namespace engine_control {
 
-enum class Mode { eco, normal, sport };
+enum class Mode { eco, normal, sport, automatic };
 enum class Transmission { automatic, manual, manual_with_clutch };
 
 struct ShiftPoints {
@@ -16,7 +16,8 @@ constexpr float shift_scale(Mode mode) {
     switch (mode) {
     case Mode::eco: return 0.5f;
     case Mode::normal: return 0.75f;
-    case Mode::sport: return 1.0f;
+    case Mode::sport:
+    case Mode::automatic: return 1.0f;
     }
     return 1.0f;
 }

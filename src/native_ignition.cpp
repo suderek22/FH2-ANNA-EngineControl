@@ -336,23 +336,18 @@ EngineControlIgnition state() {
     return car.presentation_engine ? ignition_on : ignition_off;
 }
 
-const char* transition_label() {
-    const auto now = GetTickCount64();
-    const auto phase = timing();
-    if (phase.phase == IgnitionPhase::cranking) return "Starting Engine...";
-    if (phase.phase == IgnitionPhase::off && !phase.can_start(now)) return "Engine Off - Please wait";
-    if (phase.phase == IgnitionPhase::catching && phase.elapsed(now) < catch_ms) return "Engine On";
-    return nullptr;
-}
-
 bool can_toggle() {
-    if (!available || transition_label() || platform->playing_online()) return false;
+    if (!available || platform->playing_online()) return false;
+    const auto phase = timing();
+    const auto now = GetTickCount64();
+    if (phase.phase == IgnitionPhase::cranking ||
+        (phase.phase == IgnitionPhase::catching && phase.elapsed(now) < catch_ms)) return false;
     CarSample car{};
     if (!sample_local_car(reinterpret_cast<const void*>(base), car) ||
         !car.presentation_engine || !free_roam(car)) return false;
     if (switched_off_car) {
         return car.car == switched_off_car && car.state == switched_off_physics.load() &&
-               timing().can_start(GetTickCount64());
+               phase.can_start(now);
     }
     return std::abs(car.speed) <= stationary_speed;
 }

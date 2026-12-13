@@ -1,6 +1,7 @@
 #include "native_shift.hpp"
 #include "fh2mod.h"
 
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <windows.h>
@@ -22,7 +23,7 @@ std::atomic<Address> local_dynamics{};
 std::atomic<std::uint64_t> last_hud{};
 std::atomic<EngineControlTransmission> local_transmission{transmission_unavailable};
 const FH2ModApi* platform;
-const std::atomic<Mode>* mode;
+Mode (*mode)();
 
 template<class T>
 T read(Address address, Address offset) {
@@ -46,7 +47,7 @@ void compare_shift_rpm(FH2Context* context, void* user) {
     const auto dynamics = static_cast<Address>(context->rbx);
     if (dynamics != local_dynamics.load() || read<int>(dynamics, transmission_mode) != 0 ||
         GetTickCount64() - last_hud.load() > hud_timeout_ms || platform->playing_online()) return;
-    const float scale = shift_scale(mode->load());
+    const float scale = shift_scale(mode());
     if (scale == 1.0f) return;
 
     ShiftPoints stock{};
@@ -81,11 +82,11 @@ bool signatures_match(const std::uint8_t* base) {
 
 } // namespace
 
-bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base, const std::atomic<Mode>& active_mode) {
+bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base, Mode (*active_mode)()) {
     const auto base = static_cast<std::uint8_t*>(game_base);
     if (!base || !signatures_match(base)) return false;
     platform = api;
-    mode = &active_mode;
+    mode = active_mode;
     static int upshift;
     auto* down = api->hook_instruction(mod, "Engine Control: automatic downshift threshold",
                                        base + downshift_branch, compare_shift_rpm, nullptr);
