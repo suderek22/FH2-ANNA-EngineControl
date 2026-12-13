@@ -2,7 +2,7 @@
 
 ## Playtest status
 
-Version 0.5.2 adds the ANNA cruise control, throttle and brake integration, speed-step presets, and selectable shortcut. The shortcut currently shares its button with the game's original action. The anchored HUD indicator remains follow-up work.
+Version 0.5.3 includes the ANNA cruise control, throttle and brake integration, speed-step presets, and selectable shortcut. The shortcut currently shares its button with the game's original action. The optional badge attaches to the native speedometer when the locally prepared control is installed.
 
 ## ANNA controls
 
@@ -35,7 +35,7 @@ Keep the active target separate from the previous saved target. Engaging at the 
 
 Display a compact cruise icon at the upper-right edge of the speedometer, with the target speed and `km/h` or `mph` to its right while cruise is active. Show a dim icon without a speed when inactive. Respect the game's HUD visibility and safe area.
 
-Prototype this with the installed FH2 Mod Platform 2.9.3 build. Its public HUD preview exposes a shared, fixed-layout layer. Verify whether the installed build supports a cooperative widget anchored to the speedometer. If it does, use that interface. Otherwise, investigate a cooperative insertion through the native `Controls/HUDSpeedometerControl.xaml` template and its data bindings. Keep the platform-owned `A_Hud.xaml` available for the platform notice and other HUD layers. Prototype on the native speedometer control and verify that it survives HUD recreation and coexists with other HUD mods. Cruise remains usable through ANNA with the indicator disabled or unavailable. [FH2 Mod Platform HUD documentation](https://fh2mods.com/developers/docs/writing-a-mod)
+The implementation adds a badge to a locally prepared `Controls/HUDSpeedometerControl.xaml`. It locates the badge in the native speedometer namescope and updates it on the platform's shared UI tick. The platform retains ownership of its main HUD page. Installers can use NitroSystem's local control as the base to keep its gauge in the same layout. Cruise remains usable through ANNA when the indicator is disabled or unavailable.
 
 ## Playtest criteria
 

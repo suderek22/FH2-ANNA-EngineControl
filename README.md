@@ -4,9 +4,9 @@ An offline Forza Horizon 2 add-on for the FH2-ANNA **Car > Engine Control** menu
 
 ## Development status
 
-Version 0.5.2 adds a double-press shortcut to capture the current cruise speed.
+Version 0.5.3 adds an optional cruise icon and set-speed display to the native speedometer.
 
-FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.5.2 and credits suderek in its version properties.
+FH2 Mod Platform checks this repository's GitHub releases for updates. The Windows DLL embeds file and product version 0.5.3 and credits suderek in its version properties.
 
 ## Automatic shift modes
 
@@ -40,7 +40,13 @@ AutoModeDropDelaySeconds=5
 
 In offline free roam, open **ANNA > Car > Engine Control > Cruise Control** while driving at least 18 km/h (about 11 mph). Turn cruise on to capture current speed. Adjust the target using the increase and decrease rows. Press the brake or select **Cruise On** again to cancel and remember the target. **Restore last speed** resumes that target.
 
-**Cruise speed step** and **Cruise shortcut** are on the mod's **YOUR MODS** page. The shortcut is off by default. Choose LS, RS, LB, or Back. Press once to resume, engage, or cancel. Press twice within 350 ms to activate cruise at your current speed or retarget it while active. A single press takes effect after the double-press window. FH2 still receives the chosen button, so any action assigned to it remains active. The playtest supports throttle-only speed control. The optional speedometer indicator is tracked in the [cruise control implementation plan](cruise-control-plan.md).
+**Cruise speed step** and **Cruise shortcut** are on the mod's **YOUR MODS** page. The shortcut is off by default. Choose LS, RS, LB, or Back. Press once to resume, engage, or cancel. Press twice within 350 ms to activate cruise at your current speed or retarget it while active. A single press takes effect after the double-press window. FH2 still receives the chosen button, so any action assigned to it remains active. The playtest supports throttle-only speed control. The [cruise control implementation plan](cruise-control-plan.md) documents the driving behavior.
+
+### Cruise HUD indicator
+
+Use **Cruise HUD indicator** on the mod's **YOUR MODS** page. The icon is dim when cruise is off. When cruise is active, it lights up and shows the set speed in the speedometer's units.
+
+Prepare the local speedometer control once before launching Azimuth. Run `tools/install_cruise_hud.py` with your local FH2 `Mount/media/UI.zip` and Azimuth folder. If NitroSystem is enabled, also pass `--nitro-dll` with the local `fh2-mods/FnFNitro.dll` so the prepared control includes its gauge. Repeat when changing the NitroSystem installation. Cruise remains usable through ANNA when the local control is absent.
 
 ## Game integration notes
 

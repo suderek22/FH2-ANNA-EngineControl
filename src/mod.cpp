@@ -1,5 +1,6 @@
 #include "auto_drive_mode.hpp"
 #include "car_probe.hpp"
+#include "cruise_hud.hpp"
 #include "fh2mod.h"
 #include "fh2anna.h"
 #include "game_interface.hpp"
@@ -219,6 +220,9 @@ DWORD WINAPI register_menu(void*) {
             platform->log(mod, engine_control::native_cruise::install(platform, mod, base)
                 ? "Native cruise control available in offline free roam."
                 : "Native cruise control unavailable on this game build or hook configuration.");
+            if (!engine_control::cruise_hud::install(platform, mod, base)) {
+                platform->log(mod, "Cruise HUD unavailable. Check the prepared speedometer control and HUD hooks.");
+            }
         } else {
             platform->log(mod, "Local car HUD sampling unavailable on this game build or hook configuration.");
         }
@@ -308,6 +312,20 @@ void register_cruise_settings() {
         }
     };
     platform->add_setting(mod, &option);
+
+    FH2Setting indicator{};
+    indicator.size = sizeof indicator;
+    indicator.key = "CruiseHud";
+    indicator.label = "Cruise HUD indicator";
+    indicator.description = "Show the cruise icon and set speed beside the speedometer.";
+    indicator.kind = FH2_SETTING_ON_OFF;
+    indicator.value = engine_control::settings::show_cruise_hud();
+    indicator.on_change = [](void*, const char*, int value) {
+        if (!engine_control::settings::set_show_cruise_hud(value != 0)) {
+            platform->log(mod, "Could not save cruise HUD visibility.");
+        }
+    };
+    platform->add_setting(mod, &indicator);
 }
 
 } // namespace
@@ -331,6 +349,7 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     engine_control::settings::load();
     register_starter_slider();
     register_cruise_settings();
+    engine_control::cruise_hud::register_layout(api, mod);
     api->publish_interface(mod, ENGINE_CONTROL_POLICY_INTERFACE, 1, &policy);
 
     const HANDLE worker = CreateThread(nullptr, 0, register_menu, nullptr, 0, nullptr);
