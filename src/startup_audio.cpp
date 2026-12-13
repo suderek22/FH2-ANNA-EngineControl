@@ -11,7 +11,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <windows.h>
 #include <mmsystem.h>
@@ -33,6 +35,8 @@ const FH2ModApi* platform;
 FH2Mod* owner;
 Address base;
 std::filesystem::path audio_dir;
+HMODULE starter_module;
+bool use_embedded_library;
 // WinMM borrows the memory for asynchronous playback.
 std::vector<char> playing_wave;
 std::vector<StarterProfile> catalog;
@@ -86,14 +90,34 @@ bool file_exists(const std::filesystem::path& path) {
     return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-std::vector<char> scaled_starter(const std::filesystem::path& path, float volume) {
+std::string_view resource_bytes(const wchar_t* name) {
+    if (!starter_module) return {};
+    const auto resource = FindResourceW(starter_module, name, MAKEINTRESOURCEW(10));
+    if (!resource) return {};
+    const auto loaded = LoadResource(starter_module, resource);
+    const auto* data = loaded ? static_cast<const char*>(LockResource(loaded)) : nullptr;
+    return data ? std::string_view(data, SizeofResource(starter_module, resource)) : std::string_view{};
+}
+
+std::string_view embedded_wave(int stream) {
+    wchar_t name[32];
+    std::swprintf(name, ARRAYSIZE(name), L"STARTER_WAVE_%d", stream);
+    return resource_bytes(name);
+}
+
+std::vector<char> read_wave(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     const auto size = file.tellg();
     if (size < 12 || size > 4 * 1024 * 1024) return {};
     std::vector<char> wave(static_cast<std::size_t>(size));
     file.seekg(0);
-    if (!file.read(wave.data(), static_cast<std::streamsize>(wave.size())) ||
-        std::memcmp(wave.data(), "RIFF", 4) || std::memcmp(wave.data() + 8, "WAVE", 4)) return {};
+    if (!file.read(wave.data(), static_cast<std::streamsize>(wave.size()))) return {};
+    return wave;
+}
+
+std::vector<char> scaled_starter(std::vector<char> wave, float volume) {
+    if (wave.size() < 12 || std::memcmp(wave.data(), "RIFF", 4) ||
+        std::memcmp(wave.data() + 8, "WAVE", 4)) return {};
 
     bool pcm16 = false;
     for (std::size_t offset = 12; wave.size() - offset >= 8;) {
@@ -261,19 +285,7 @@ void refresh(const CarSample& sample, bool force) {
     }
 }
 
-} // namespace
-
-void install(const FH2ModApi* api, FH2Mod* mod, void* game_base, const wchar_t* directory) {
-    if (!directory || !*directory || !game_base) return;
-    platform = api;
-    owner = mod;
-    base = reinterpret_cast<Address>(game_base);
-    if (!supported() || !bind_sqlite()) {
-        platform->log(owner, "Engine sound metadata unavailable on this FH2 build.");
-        return;
-    }
-    audio_dir = directory;
-    std::ifstream manifest(audio_dir / L"profiles.csv");
+void load_profiles(std::istream& manifest, bool embedded) {
     std::string line;
     while (std::getline(manifest, line)) {
         StarterProfile profile{};
@@ -287,10 +299,40 @@ void install(const FH2ModApi* api, FH2Mod* mod, void* game_base, const wchar_t* 
         if (duration_separator != std::string::npos &&
             std::sscanf(line.c_str() + duration_separator + 1, "%u", &audible_end) == 1 &&
             audible_end >= 100 && audible_end <= 6000) profile.audible_end_ms = audible_end;
-        if (valid_traits(profile.engine) && file_exists(cue_file(profile.stream))) catalog.push_back(profile);
+        const bool available = embedded ? !embedded_wave(profile.stream).empty() :
+                                          file_exists(cue_file(profile.stream));
+        if (valid_traits(profile.engine) && available) catalog.push_back(profile);
+    }
+}
+
+} // namespace
+
+void install(const FH2ModApi* api, FH2Mod* mod, void* game_base, const wchar_t* directory) {
+    if (!game_base) return;
+    platform = api;
+    owner = mod;
+    base = reinterpret_cast<Address>(game_base);
+    if (!supported() || !bind_sqlite()) {
+        platform->log(owner, "Engine sound metadata unavailable on this FH2 build.");
+        return;
+    }
+
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&starter_module), &starter_module);
+    const auto manifest_bytes = resource_bytes(L"STARTER_PROFILES");
+    if (!manifest_bytes.empty()) {
+        std::istringstream manifest{std::string(manifest_bytes)};
+        load_profiles(manifest, true);
+        use_embedded_library = !catalog.empty();
+    }
+    if (!use_embedded_library && directory && *directory) {
+        audio_dir = directory;
+        std::ifstream manifest(audio_dir / L"profiles.csv");
+        load_profiles(manifest, false);
     }
     char status[96];
-    std::snprintf(status, sizeof status, "Local starter library: %zu playable profiles.", catalog.size());
+    std::snprintf(status, sizeof status, "%s starter library: %zu playable profiles.",
+                  use_embedded_library ? "Embedded" : "Local", catalog.size());
     platform->log(owner, status);
     ready.store(!catalog.empty());
 }
@@ -305,10 +347,13 @@ std::uint64_t play(const CarSample& car) {
     refresh(car, true);
     const auto volume = settings::starter_volume();
     if (!platform || !selection.cue || volume == 0.0f) return 0;
-    auto wave = scaled_starter(cue_file(selection.cue->stream), volume);
+    const auto stream = selection.cue->stream;
+    const auto resource = use_embedded_library ? embedded_wave(stream) : std::string_view{};
+    auto wave = scaled_starter(use_embedded_library ? std::vector<char>(resource.begin(), resource.end()) :
+                                                     read_wave(cue_file(stream)), volume);
     if (wave.empty() || !PlaySoundW(reinterpret_cast<LPCWSTR>(wave.data()), nullptr,
                                     SND_MEMORY | SND_ASYNC | SND_NODEFAULT)) {
-        platform->log(owner, "Selected local starter WAV could not be played.");
+        platform->log(owner, "Selected starter WAV could not be played.");
         return 0;
     }
     playing_wave.swap(wave);

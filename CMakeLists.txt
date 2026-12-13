@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(FH2ANNAEngineControl VERSION 0.5.6 LANGUAGES CXX)
+project(FH2ANNAEngineControl VERSION 0.5.7 LANGUAGES CXX)
 
 include(CTest)
 add_library(engine_control_policy INTERFACE)
@@ -40,7 +40,14 @@ if(BUILD_FH2_ADDON)
     FetchContent_MakeAvailable(fh2_anna)
 
     enable_language(RC)
+    set(FH2_STARTER_LIBRARY "" CACHE PATH "Local starter library to embed in the DLL")
+    set(starter_resources "")
+    set(starter_inputs "")
+    if(FH2_STARTER_LIBRARY)
+        include(cmake/StarterResources.cmake)
+    endif()
     configure_file(src/version.rc.in version.rc @ONLY)
+    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/version.rc" APPEND PROPERTY OBJECT_DEPENDS "${starter_inputs}")
     add_library(FH2ANNAEngineControl MODULE src/mod.cpp src/car_probe.cpp src/cruise_hud.cpp src/native_cruise.cpp src/native_ignition.cpp src/native_shift.cpp src/settings.cpp src/startup_audio.cpp "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
     target_include_directories(FH2ANNAEngineControl PRIVATE
         "${fh2_anna_SOURCE_DIR}/include" "${fh2_anna_SOURCE_DIR}/platform/include")
