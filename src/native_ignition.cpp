@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <windows.h>
 #include <mmsystem.h>
 
@@ -52,6 +53,7 @@ std::atomic<const void*> gauge_physics{};
 std::atomic<float> parked_fuel{};
 std::atomic<float> shutdown_rpm{};
 HMODULE audio_module;
+std::filesystem::path startup_audio;
 bool throttle_logged;
 std::uint64_t last_context_check;
 
@@ -140,10 +142,31 @@ float read_fuel(const CarSample& car) {
     }
 }
 
-void play_cue(int resource) {
+void load_audio_paths() {
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(&audio_module), &audio_module)) return;
+    wchar_t path[32768];
+    const auto length = GetModuleFileNameW(audio_module, path, ARRAYSIZE(path));
+    if (length == 0 || length >= ARRAYSIZE(path)) return;
+    startup_audio = std::filesystem::path(path).parent_path() / L"FH2ANNAEngineControl" / L"startup.wav";
+}
+
+void play_startup() {
+    if (startup_audio.empty() || GetFileAttributesW(startup_audio.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        platform->log(owner, "Local startup WAV unavailable; using FH2 engine presentation audio.");
+        return;
+    }
+    if (PlaySoundW(startup_audio.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT)) {
+        platform->log(owner, "Playing local ignition startup WAV.");
+    } else {
+        platform->log(owner, "Local startup WAV playback failed.");
+    }
+}
+
+void play_shutdown() {
     if (!audio_module ||
-        !PlaySoundW(MAKEINTRESOURCEW(resource), audio_module, SND_RESOURCE | SND_ASYNC | SND_NODEFAULT)) {
-        platform->log(owner, "Ignition sound playback unavailable.");
+        !PlaySoundW(MAKEINTRESOURCEW(ID_IGNITION_STOP), audio_module, SND_RESOURCE | SND_ASYNC | SND_NODEFAULT)) {
+        platform->log(owner, "Ignition shutdown sound playback unavailable.");
     }
 }
 
@@ -249,8 +272,7 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
     owner = mod;
     base = reinterpret_cast<Address>(game_base);
     if (!signatures_match()) return false;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       reinterpret_cast<LPCWSTR>(&audio_module), &audio_module);
+    load_audio_paths();
     struct GaugeHook {
         Address address;
         const char* name;
@@ -324,7 +346,7 @@ bool set(bool running) {
         if (!phase.can_start(now) || car.car != switched_off_car ||
             car.state != switched_off_physics.load() || car.presentation_engine) return false;
         enter_phase(IgnitionPhase::cranking, now);
-        play_cue(ID_IGNITION_START);
+        play_startup();
         platform->log(owner, "Ignition cranking; drivetrain torque remains suppressed.");
         return true;
     }
@@ -342,7 +364,7 @@ bool set(bool running) {
     gauge_car.store(car.car);
     gauge_physics.store(car.state);
     switched_off_physics.store(car.state);
-    play_cue(ID_IGNITION_STOP);
+    play_shutdown();
     platform->log(owner, "Ignition stopped; native drivetrain torque suppressed. Restart locked for 1500 ms.");
     return true;
 }

@@ -1,7 +1,6 @@
 #include <windows.h>
 #include "audio_resources.h"
 
-ID_IGNITION_START WAVE "@CMAKE_CURRENT_SOURCE_DIR@/src/audio/start.wav"
 ID_IGNITION_STOP WAVE "@CMAKE_CURRENT_SOURCE_DIR@/src/audio/stop.wav"
 
 VS_VERSION_INFO VERSIONINFO
