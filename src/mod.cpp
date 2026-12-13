@@ -1,6 +1,7 @@
 #include "auto_drive_mode.hpp"
 #include "car_probe.hpp"
 #include "cruise_hud.hpp"
+#include "engine_braking_hold.hpp"
 #include "fh2mod.h"
 #include "fh2anna.h"
 #include "game_interface.hpp"
@@ -25,12 +26,16 @@ const EngineControlGame* game;
 std::atomic<Mode> drive_mode{Mode::sport};
 std::atomic<Mode> auto_band{Mode::sport};
 std::atomic<bool> reset_auto_band{};
+std::atomic<std::uint64_t> braking_until{};
 engine_control::AutoDriveMode auto_mode;
 const void* auto_car;
 const void* auto_state;
 std::uint64_t last_auto_sample;
 
 Mode effective_mode() {
+    if (engine_control::settings::engine_braking_plus() && GetTickCount64() < braking_until.load()) {
+        return Mode::sport;
+    }
     const auto selected = drive_mode.load();
     return selected == Mode::automatic ? auto_band.load() : selected;
 }
@@ -116,7 +121,9 @@ void select_mode(void* user, const char*) {
             reset_auto_band.store(true);
             auto_band.store(Mode::sport);
         }
-        drive_mode.store(selected);
+        if (drive_mode.exchange(selected) != selected && !engine_control::settings::set_drive_mode(selected)) {
+            platform->log(mod, "Could not save the selected drive mode.");
+        }
     }
 }
 
@@ -140,6 +147,39 @@ void observe_auto_mode(const engine_control::CarSample* sample) {
     auto_band.store(auto_mode.update(sample->accelerator, now, engine_control::settings::auto_mode_drop_delay_ms()));
 }
 
+void observe_engine_braking(const engine_control::CarSample* sample) {
+    using namespace engine_control;
+    static EngineBrakingHold hold;
+    static const void* previous_state;
+    if (!sample || !settings::engine_braking_plus() || transmission() != transmission_automatic ||
+        !native_ignition::engine_running(*sample)) {
+        hold.reset();
+        previous_state = nullptr;
+        braking_until.store(0);
+        return;
+    }
+    if (sample->state != previous_state) {
+        previous_state = sample->state;
+        hold.reset();
+    }
+    const auto now = GetTickCount64();
+    const bool braking = sample->brake > 0.02f && sample->gear > 0;
+    braking_until.store(hold.update(braking, now, settings::engine_braking_hold_ms()));
+}
+
+const char* engine_braking_label(void*, const char*) {
+    return engine_control::settings::engine_braking_plus() ? "Engine Braking+ On" : "Engine Braking+ Off";
+}
+
+void toggle_engine_braking(void*, const char*) {
+    const bool value = !engine_control::settings::engine_braking_plus();
+    if (!engine_control::settings::set_engine_braking_plus(value)) {
+        platform->log(mod, "Could not save Engine Braking+.");
+    }
+    if (!value) braking_until.store(0);
+    platform->set_setting(mod, "EngineBrakingPlus", value);
+}
+
 void observe_driving(FH2Context* context, void*) {
     if (drive_mode.load() != Mode::automatic &&
         !engine_control::native_cruise::available() &&
@@ -151,6 +191,7 @@ void observe_driving(FH2Context* context, void*) {
         reinterpret_cast<const void*>(context->rdi), reinterpret_cast<const void*>(context->rax), sample);
     engine_control::native_shift::observe_hud(sampled ? &sample : nullptr);
     observe_auto_mode(sampled ? &sample : nullptr);
+    observe_engine_braking(sampled ? &sample : nullptr);
     engine_control::native_ignition::observe_hud(sampled ? &sample : nullptr);
     engine_control::startup_audio::observe(sampled ? &sample : nullptr);
     engine_control::native_cruise::observe(sampled ? &sample : nullptr, reinterpret_cast<const void*>(context->rdi));
@@ -247,6 +288,8 @@ DWORD WINAPI register_menu(void*) {
     add_entry(*anna, "enginecontrol.cruise.decrease", "enginecontrol.cruise", "Decrease set speed",
               [](void*, const char*) { engine_control::native_cruise::adjust(-1); }, cruise_speed_label,
               [](void*, const char*) -> int { return engine_control::native_cruise::active(); });
+    add_entry(*anna, "enginecontrol.enginebraking", "enginecontrol", "Engine Braking+ Off",
+              toggle_engine_braking, engine_braking_label, modes_shown);
     add_entry(*anna, "enginecontrol.drive", "enginecontrol", "Drive Mode",
               nullptr, drive_label, modes_shown);
     for (auto& row : modes) {
@@ -344,6 +387,33 @@ void register_shift_settings() {
     platform->add_setting(mod, &option);
 }
 
+void register_ignition_and_braking_settings() {
+    FH2Setting option{};
+    option.size = sizeof option;
+    option.kind = FH2_SETTING_ON_OFF;
+    option.key = "SyncHeadlights";
+    option.label = "Headlights follow ignition";
+    option.description = "Switch off headlights that were lit when you stopped the engine and bring them back on restarting.";
+    option.value = engine_control::settings::sync_headlights();
+    option.on_change = [](void*, const char*, int value) {
+        if (!engine_control::settings::set_sync_headlights(value != 0)) {
+            platform->log(mod, "Could not save SyncHeadlights.");
+        }
+    };
+    platform->add_setting(mod, &option);
+    option.key = "EngineBrakingPlus";
+    option.label = "Engine Braking+";
+    option.description = "Use Sport shift points while braking in automatic, then return to the selected mode.";
+    option.value = engine_control::settings::engine_braking_plus();
+    option.on_change = [](void*, const char*, int value) {
+        if (!engine_control::settings::set_engine_braking_plus(value != 0)) {
+            platform->log(mod, "Could not save Engine Braking+.");
+        }
+        if (!value) braking_until.store(0);
+    };
+    platform->add_setting(mod, &option);
+}
+
 } // namespace
 
 FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
@@ -363,9 +433,11 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     if (!mod) return 0;
     platform = api;
     engine_control::settings::load();
+    drive_mode.store(engine_control::settings::saved_drive_mode());
     register_starter_slider();
     register_cruise_settings();
     register_shift_settings();
+    register_ignition_and_braking_settings();
     engine_control::cruise_hud::register_layout(api, mod);
     api->publish_interface(mod, ENGINE_CONTROL_POLICY_INTERFACE, 1, &policy);
 

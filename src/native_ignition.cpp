@@ -2,6 +2,7 @@
 #include "fh2mod.h"
 #include "ignition_timing.hpp"
 #include "startup_audio.hpp"
+#include "settings.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -21,6 +22,11 @@ constexpr Address engine_torque = 0x12B4270;
 constexpr Address display_rpm = 0x783E77;
 constexpr Address car_audio_parameters = 0xF7D86A;
 constexpr Address car_material_engine_input = 0xF7EABC;
+constexpr Address render_headlights = 0xF5C947;
+constexpr Address cockpit_headlights = 0xF7C3F7;
+constexpr Address headlight_override = 0x51A1;
+constexpr Address override_headlights_on = 0x51A2;
+constexpr Address automatic_headlights_on = 0x51B4;
 constexpr Address cockpit_engine_input = 0xF7C3AD;
 constexpr Address cockpit_tach_on = 0xF7C46C;
 constexpr Address cockpit_tach_off = 0xF7C51E;
@@ -53,6 +59,8 @@ std::atomic<const void*> gauge_car{};
 std::atomic<const void*> gauge_physics{};
 std::atomic<float> parked_fuel{};
 std::atomic<float> shutdown_rpm{};
+std::atomic<bool> parked_with_headlights{};
+bool headlights_available;
 std::atomic<bool> idle_requested{};
 
 bool throttle_logged;
@@ -118,6 +126,7 @@ void enter_phase(IgnitionPhase phase, std::uint64_t now) {
 
 void clear_gauges() {
     idle_requested.store(false);
+    parked_with_headlights.store(false);
     gauge_car.store(nullptr);
     gauge_physics.store(nullptr);
     enter_phase(IgnitionPhase::normal, 0);
@@ -174,6 +183,32 @@ bool displays_unpowered(Address car) {
         GetTickCount64() - last_hud.load() > hud_timeout_ms) return false;
     const auto phase = timing().phase;
     return phase == IgnitionPhase::off || phase == IgnitionPhase::cranking;
+}
+
+bool headlights_on(const CarSample& car) {
+    if (!headlights_available || !settings::sync_headlights()) return false;
+    const auto address = reinterpret_cast<Address>(car.car);
+    __try {
+        const auto input = field<std::uint8_t>(address, headlight_override) ?
+                           override_headlights_on : automatic_headlights_on;
+        return field<std::uint8_t>(address, input) != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool suppress_headlights(Address car) {
+    return parked_with_headlights.load() && settings::sync_headlights() && displays_unpowered(car);
+}
+
+void filter_render_headlights(FH2Context* context, void*) {
+    // The light renderer receives the effective headlight state in EBX.
+    if (suppress_headlights(context->rdi)) context->rbx = 0;
+}
+
+void filter_cockpit_headlights(FH2Context* context, void*) {
+    // Preserve the native lighting request and only mask the display input.
+    if (suppress_headlights(context->rbx)) context->rax = 0;
 }
 
 void cockpit_power(FH2Context* context, void*) {
@@ -279,6 +314,20 @@ bool signatures_match() {
     }
 }
 
+bool install_headlights() {
+    constexpr std::uint8_t render[]{0x0F, 0xB6, 0x99, 0xB4, 0x51, 0, 0, 0x33, 0xD2};
+    constexpr std::uint8_t cockpit[]{0x0F, 0xB6, 0x83, 0xB4, 0x51, 0, 0, 0x84, 0xC0};
+    if (!matches(render_headlights - 7, render) || !matches(cockpit_headlights - 7, cockpit)) return false;
+    auto* exterior = platform->hook_instruction(owner, "Engine Control: headlight output",
+        reinterpret_cast<void*>(base + render_headlights), filter_render_headlights, nullptr);
+    auto* interior = platform->hook_instruction(owner, "Engine Control: cockpit headlight input",
+        reinterpret_cast<void*>(base + cockpit_headlights), filter_cockpit_headlights, nullptr);
+    if (!exterior || !interior || !platform->enable_hooks(owner, exterior)) return false;
+    if (platform->enable_hooks(owner, interior)) return true;
+    platform->disable_hooks(owner, exterior);
+    return false;
+}
+
 } // namespace
 
 bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
@@ -322,6 +371,9 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
         while (enabled > 0) platform->disable_hooks(owner, hooks[--enabled]);
         return false;
     }
+    headlights_available = install_headlights();
+    platform->log(owner, headlights_available ? "Ignition-linked headlights available." :
+                                                "Ignition-linked headlights unavailable.");
     load_audio_paths(game_base);
     available = true;
     return true;
@@ -388,11 +440,13 @@ bool set(bool running) {
     starter_cue_end_ms = 0;
     parked_fuel.store(read_fuel(car));
     shutdown_rpm.store(car.rpm);
+    parked_with_headlights.store(headlights_on(car));
     enter_phase(IgnitionPhase::off, now);
     gauge_car.store(car.car);
     gauge_physics.store(car.state);
     switched_off_physics.store(car.state);
     platform->log(owner, "Ignition stopped; native drivetrain torque suppressed. Restart locked for 1500 ms.");
+    if (parked_with_headlights.load()) platform->log(owner, "Headlights turned off for this ignition cycle.");
     return true;
 }
 

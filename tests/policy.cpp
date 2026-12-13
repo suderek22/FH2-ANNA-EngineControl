@@ -1,5 +1,6 @@
 #include "auto_drive_mode.hpp"
 #include "cruise_control.hpp"
+#include "engine_braking_hold.hpp"
 #include "cruise_shortcut.hpp"
 #include "policy.hpp"
 #include "skip_downshift.hpp"
@@ -119,5 +120,15 @@ int main() {
         skip_downshift(4, 195, 380, 1.0f, read_gear) != 4 ||
         skip_downshift(4, 195, 750, 0.75f, read_gear) != 4 ||
         skip_downshift(4, 100, 750, 1.0f, read_gear) != 1) return 17;
+    EngineBrakingHold hold;
+    if (hold.update(false, 1000, 2000) != 0 ||
+        hold.update(true, 1010, 2000) <= 1010 ||
+        hold.update(true, 1800, 2000) <= 1800 ||
+        hold.update(false, 1810, 2000) != 3810 ||
+        hold.update(false, 2500, 2000) != 3810 ||
+        hold.update(true, 2510, 0) <= 2510 ||
+        hold.update(false, 2520, 0) != 2520) return 18;
+    hold.reset();
+    if (hold.update(false, 2530, 2000) != 0) return 19;
     return 0;
 }

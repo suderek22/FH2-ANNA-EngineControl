@@ -1,6 +1,6 @@
 # FH2-ANNA Engine Control
 
-**Version 0.5.7 · Forza Horizon 2 on Azimuth · Offline free roam**
+**Version 0.5.8 · Forza Horizon 2 on Azimuth · Offline free roam**
 
 Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or set a cruising speed. Everything you use while driving is in **ANNA → Car → Engine Control**.
 
@@ -11,7 +11,8 @@ Turn the engine off for a roadside stop, choose how early the automatic gearbox 
 | Menu | What it does |
 | --- | --- |
 | **Engine On / Engine Off** | Stop the engine while stationary. After a 1.5-second lockout, start it again while stopped or rolling. Supported cockpit displays and gauges follow the ignition, and the release DLL matches one of its 48 starter recordings to the installed engine. |
-| **Drive Mode** | Choose **Sport**, **Normal**, **Eco**, or **Auto** for the automatic gearbox. |
+| **Drive Mode** | Choose **Sport**, **Normal**, **Eco**, or **Auto**. ANNA remembers your last selection. |
+| **Engine Braking+** | Use Sport downshifts while braking in automatic. The selected drive mode resumes two seconds after you release the brake by default. |
 | **Cruise Control** | Capture your current speed, use the signed **+ / −** rows to adjust the target, or select **Restore last speed**. Brake or select **Cruise On** to cancel. |
 
 Cruise works in offline free roam from **18 km/h** (about **11 mph**). It can ease off the throttle on a downhill stretch. Use the brake when you need to slow down.
@@ -20,7 +21,7 @@ Cruise works in offline free roam from **18 km/h** (about **11 mph**). It can ea
 
 ![Eco uses 50% of stock shift points, Normal 75%, and Sport 100%. Auto selects Eco below 60% throttle, Normal from 60% to below 80%, and Sport at 80% or higher.](docs/graphics/drive-modes.png)
 
-**Sport** is the default and uses FH2's stock automatic shift points. **Normal** uses **75%** and **Eco** uses **50%** of stock for both upshifts and downshifts. Manual and Manual with Clutch keep their original shifting behavior.
+**Sport** is the default on first launch and uses FH2's stock automatic shift points. Your last selection is restored on the next launch. **Normal** uses **75%** and **Eco** uses **50%** of stock for both upshifts and downshifts. Manual and Manual with Clutch keep their original shifting behavior.
 
 In **Auto**, a brief tap in the Normal band keeps you in Eco. Hold 60–79% throttle for a second to enter Normal, or reach 80% to enter Sport immediately. Dropping to a lower mode requires staying below its boundary for **5 seconds** by default. Change the delay to **3–10 seconds** in the INI.
 
@@ -36,18 +37,26 @@ Open **Pause → MODS → YOUR MODS → FH2 ANNA Engine Control**.
 
 | Setting | What it changes | Default |
 | --- | --- | --- |
+| **Headlights follow ignition** | Headlights that were on at shutdown go dark and come back on at restart. | On |
+| **Engine Braking+** | Keep the Sport shift schedule while braking and briefly after brake release. | Off |
 | **Starter volume** | Volume of the starter recordings built into the release DLL. | 20% |
 | **Cruise speed step** | Choose 2, 5, or 10 km/h, or 1, 3, or 5 mph. ANNA shows the step in the game's units. | 5 km/h or 3 mph |
 | **Cruise shortcut** | Choose the controller button for single-press and double-press cruise actions. | Off |
 | **Cruise HUD indicator** | Show the icon and set speed beside the speedometer after preparing the local HUD. The icon is grey when idle and green when engaged. | On |
 | **Skip gears on downshift** | Let the automatic gearbox go directly to a lower gear when another downshift would otherwise follow, such as 5th → 3rd. | Off |
 
-The add-on creates `fh2-mods/FH2ANNAEngineControl.ini`. Close Azimuth before editing it. Two drive-mode options are shown below.
+The add-on creates `fh2-mods/FH2ANNAEngineControl.ini`. Close Azimuth before editing it. The default settings below include the INI-only hold time for Engine Braking+.
 
 ```ini
+[Ignition]
+SyncHeadlights=1
+
 [DriveMode]
+LastMode=Sport
 AutoModeDropDelaySeconds=5
 SkipDownshifts=0
+EngineBrakingPlus=0
+EngineBrakingHoldSeconds=2
 ```
 
 ## Requirements

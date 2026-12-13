@@ -39,13 +39,14 @@ bool read_sample(Bytes car, Bytes expected_state, CarSample& sample) {
             read<float>(state, 0x1CC) * rad_per_sec_to_rpm,
             read<float>(state, 0xE28),
             read<float>(state, 0xDB4),
-            read<float>(state, 0xDF8), // Accelerator before the game copies driving inputs.
+            read<float>(state, 0xDF8), // Accelerator and brake before the game copies driving inputs.
+            read<float>(state, 0xDFC),
             read<int>(state, 0xBA4),
             read<std::uint8_t>(car, 0x51D6),
         };
         return std::isfinite(sample.rpm) && std::isfinite(sample.redline) &&
                std::isfinite(sample.limiter) && std::isfinite(sample.speed) &&
-               std::isfinite(sample.throttle) && std::isfinite(sample.accelerator);
+               std::isfinite(sample.throttle) && std::isfinite(sample.accelerator) && std::isfinite(sample.brake);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
