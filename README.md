@@ -1,10 +1,10 @@
 # FH2-ANNA Engine Control
 
-**Version 0.5.10 · Forza Horizon 2 on Azimuth · Offline free roam**
+**Version 0.6.3 · Forza Horizon 2 on Azimuth · Offline free roam**
 
-Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or set a cruising speed. Everything you use while driving is in **ANNA → Car → Engine Control**.
+Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or use adaptive cruise to follow traffic. Everything you use while driving is in **ANNA → Car → Engine Control**.
 
-![Player controls. Use ANNA for ignition, drive modes and cruise. Use MODS for starter volume, cruise settings and optional skip downshifts.](docs/graphics/controls.png)
+![Player controls. Use ANNA for ignition, drive modes and cruise. Use MODS for starter volume, cruise settings and optional gear skipping.](docs/graphics/controls.png)
 
 ## What you can do in ANNA
 
@@ -15,7 +15,19 @@ Turn the engine off for a roadside stop, choose how early the automatic gearbox 
 | **Engine Braking+** | Use Sport downshifts while braking in automatic. The selected drive mode resumes two seconds after you release the brake by default. |
 | **Cruise Control** | Capture your current speed, use the signed **+ / −** rows to adjust the target, or select **Restore last speed**. Brake or select **Cruise On** to cancel. |
 
-Cruise works in offline free roam from **18 km/h** (about **11 mph**). It can ease off the throttle on a downhill stretch. Use the brake when you need to slow down.
+Engage cruise in offline free roam from **18 km/h** (about **11 mph**). With Adaptive Cruise off, cruise eases off the throttle when needed. Use the brake to slow down on steep descents.
+
+### Follow traffic with Adaptive Cruise
+
+![Adaptive Cruise target gaps. The 10, 20, and 30 m presets taper below 30 km/h and converge at 2 m when stopped.](docs/graphics/adaptive-cruise.png)
+
+The graph uses the higher speed of the two cars to show when the gap starts to shrink.
+
+In **ANNA → Car → Engine Control → Cruise Control**, switch **Adaptive Cruise** on. Engage cruise as usual. If cruise is already active, switching to adaptive keeps your set speed. Adaptive following is off by default and works with automatic transmission in offline free roam.
+
+Your set speed remains the upper limit. With a vehicle ahead, adaptive cruise eases off the throttle or brakes to follow it. Brake lights come on when the system brakes. Choose a **10, 20, or 30 m** gap in MODS. As both cars slow below **30 km/h**, the target gap narrows gradually toward **2 m** at a full stop. The car can hold at a stop and pull away when it can track the lead vehicle moving again.
+
+Press the accelerator to take over temporarily. Release it to resume adaptive control at the saved set speed. Press the brake to cancel cruise.
 
 ### Choose a drive mode
 
@@ -43,6 +55,8 @@ Open **Pause → MODS → YOUR MODS → FH2 ANNA Engine Control**.
 | **Cruise speed step** | Choose 2, 5, or 10 km/h, or 1, 3, or 5 mph. ANNA shows the step in the game's units. | 5 km/h or 3 mph |
 | **Cruise shortcut** | Choose the controller button for single-press and double-press cruise actions. | Off |
 | **Cruise HUD indicator** | Show the icon and set speed beside the speedometer. The icon is grey when idle and green when engaged. | On |
+| **Adaptive cruise following distance** | Choose 10, 20, or 30 m (33, 66, or 98 ft). | 20 m |
+| **Skip gears on upshift** | Let the automatic gearbox go directly to a higher gear when another upshift would otherwise follow. | Off |
 | **Skip gears on downshift** | Let the automatic gearbox go directly to a lower gear when another downshift would otherwise follow, such as 5th → 3rd. | Off |
 
 The add-on creates `fh2-mods/FH2ANNAEngineControl.ini`. Close Azimuth before editing it. The default settings below include the INI-only hold time for Engine Braking+.
@@ -55,9 +69,15 @@ SyncHeadlights=1
 LastMode=Sport
 AutoModeDropDelaySeconds=5
 SkipDownshifts=0
+SkipUpshifts=0
 EngineBrakingPlus=0
 EngineBrakingHoldSeconds=2
+
+[CruiseControl]
+FollowingDistanceMeters=20
 ```
+
+ANNA and MODS follow the game's language, including Japanese, Korean, and Traditional Chinese.
 
 ## Requirements
 
@@ -77,14 +97,13 @@ The DLL includes the starter audio and cruise HUD badge. No separate HUD install
 
 ### NitroSystem compatibility
 
-With NitroSystem 2.0.2 installed, the cruise badge and NOS gauge share the speedometer, including
+With NitroSystem 2.0.2 or 2.0.3 installed, the cruise badge and NOS gauge share the speedometer, including
 NitroSystem's selected HUD theme. Restart after changing that theme. The platform log may report
-that NitroSystem could not replace the speedometer: Engine Control supplies the combined layout.
+that NitroSystem could not replace the speedometer because Engine Control supplies the combined layout.
 
-When NitroSystem and the cruise shortcut both use **LB**, a single or double tap controls cruise;
-hold LB for **0.5 seconds** to activate NOS. Other bindings keep their usual behavior. Shared-LB
-input compatibility is version-specific and supports NitroSystem 2.0.2; check `platform.log` if
-it is unavailable, and use different buttons until a compatible version is installed.
+When NitroSystem and the cruise shortcut both use **LB**, a single or double tap controls cruise.
+Hold LB for **0.5 seconds** to activate NOS. Other bindings keep their usual behavior. Shared LB
+is supported with NitroSystem 2.0.2 and 2.0.3. If it is unavailable, check `platform.log` and assign different buttons.
 
 ### Building with your own starter library
 
