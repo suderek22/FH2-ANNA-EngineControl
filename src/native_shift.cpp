@@ -24,6 +24,7 @@ constexpr Address shift_table = 0xE60;
 constexpr Address downshift_branch = 0x12ECBED;
 constexpr Address upshift_branch = 0x12ECC0E;
 constexpr Address downshift_target_sites[]{0x12F0D76, 0x12F1555};
+constexpr Address upshift_target_sites[]{0x12F0CE7, 0x12F14BF};
 constexpr std::uint64_t carry = 1;
 constexpr std::uint64_t hud_timeout_ms = 750;
 
@@ -60,25 +61,29 @@ bool local_automatic(Address dynamics) {
            !platform->playing_online() && read<int>(dynamics, transmission_mode) == 0;
 }
 
-void select_downshift_target(FH2Context* context, void*) {
-    // At these two stores CL holds the native target. A set carry flag takes
-    // the game's separate low-speed branch, where we keep its original target.
+void select_shift_target(FH2Context* context, void* user) {
+    const bool upshift = user != nullptr;
     const auto dynamics = static_cast<Address>(context->rbx);
-    if (!settings::allow_skip_downshifts() || (context->rflags & carry) ||
-        !local_automatic(dynamics)) return;
+    if (upshift ? !settings::allow_skip_upshifts() : !settings::allow_skip_downshifts()) return;
+    // The downshift sites have a separate low-speed branch controlled by carry.
+    if ((!upshift && (context->rflags & carry)) || !local_automatic(dynamics)) return;
 
     const auto from = read<std::uint8_t>(dynamics, current_gear);
     const auto requested = static_cast<unsigned>(context->rcx & 0xFF);
-    if (from <= 2 || from >= read<unsigned>(dynamics, gear_count) ||
-        from >= 9 || requested + 1 != from) return;
+    const auto count = read<unsigned>(dynamics, gear_count);
+    if (!from || from >= count || from >= 9 ||
+        (upshift ? requested != from + 1u : requested + 1u != from)) return;
 
-    const auto target = skip_downshift(requested, read<float>(dynamics, shaft_speed),
-        std::min(read<float>(dynamics, redline), read<float>(dynamics, limiter)), shift_scale(mode()),
-        [dynamics](unsigned gear) {
-            ShiftPoints thresholds{};
-            if (!read_thresholds(dynamics, gear, thresholds)) return ShiftGear{};
-            return ShiftGear{read<float>(dynamics, shift_table + gear * 12), thresholds};
-        });
+    const auto read_gear = [dynamics](unsigned gear) {
+        ShiftPoints thresholds{};
+        if (!read_thresholds(dynamics, gear, thresholds)) return ShiftGear{};
+        return ShiftGear{read<float>(dynamics, shift_table + gear * 12), thresholds};
+    };
+    const auto shaft = read<float>(dynamics, shaft_speed);
+    const auto limit = std::min(read<float>(dynamics, redline), read<float>(dynamics, limiter));
+    const auto scale = shift_scale(mode());
+    const auto target = upshift ? skip_upshift(requested, count, shaft, limit, scale, read_gear) :
+                                 skip_downshift(requested, shaft, limit, scale, read_gear);
     if (target == requested) return;
     context->rcx = (context->rcx & ~std::uint64_t{0xFF}) | target;
     last_skip.store(static_cast<unsigned>(from) << 8 | target, std::memory_order_relaxed);
@@ -119,14 +124,17 @@ bool signatures_match(const std::uint8_t* base) {
     }
 }
 
-bool install_skip_hooks(const FH2ModApi* api, FH2Mod* mod, std::uint8_t* base) {
+bool install_skip_hooks(const FH2ModApi* api, FH2Mod* mod, std::uint8_t* base, void* upshift) {
     constexpr std::uint8_t store[]{0x88, 0x8B, 0x41, 0x0E, 0, 0, 0x73, 0x0F};
+    constexpr std::uint8_t up_store[]{0x88, 0x8B, 0x41, 0x0E, 0, 0, 0x0F, 0xB6, 0xD1};
+    const auto& sites = upshift ? upshift_target_sites : downshift_target_sites;
     FH2Hook* hooks[2]{};
     for (unsigned index = 0; index < 2; ++index) {
-        auto* site = base + downshift_target_sites[index];
-        if (std::memcmp(site, store, sizeof store) != 0) return false;
-        hooks[index] = api->hook_instruction(mod, "Engine Control: automatic skip downshift",
-                                             site, select_downshift_target, nullptr);
+        auto* site = base + sites[index];
+        if (std::memcmp(site, upshift ? up_store : store, upshift ? sizeof up_store : sizeof store) != 0) return false;
+        hooks[index] = api->hook_instruction(mod, upshift ? "Engine Control: automatic skip upshift" :
+                                                       "Engine Control: automatic skip downshift",
+                                             site, select_shift_target, upshift);
         if (!hooks[index]) return false;
     }
     if (!api->enable_hooks(mod, hooks[0])) return false;
@@ -153,9 +161,12 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base, Mode (*active_m
         api->disable_hooks(mod, down);
         return false;
     }
-    platform->log(owner, install_skip_hooks(api, mod, base)
+    platform->log(owner, install_skip_hooks(api, mod, base, nullptr)
         ? "Native automatic skip downshifts available."
         : "Native automatic skip downshifts unavailable on this game build or hook configuration.");
+    platform->log(owner, install_skip_hooks(api, mod, base, &upshift)
+        ? "Native automatic skip upshifts available."
+        : "Native automatic skip upshifts unavailable on this game build or hook configuration.");
     enabled.store(true);
     return true;
 }
@@ -172,7 +183,8 @@ void observe_hud(const CarSample* sample) {
     }
     if (const auto shift = last_skip.exchange(0, std::memory_order_relaxed)) {
         char line[64];
-        std::snprintf(line, sizeof line, "Automatic skip downshift %u -> %u.", shift >> 8, shift & 0xFF);
+        std::snprintf(line, sizeof line, "Automatic skip %s %u -> %u.",
+                      (shift >> 8) < (shift & 0xFF) ? "upshift" : "downshift", shift >> 8, shift & 0xFF);
         platform->log(owner, line);
     }
     const auto dynamics = dynamics_for(*sample);

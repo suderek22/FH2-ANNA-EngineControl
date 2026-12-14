@@ -63,7 +63,8 @@ Under **Car → Engine Control → Cruise Control**, keep the existing engage, c
 | Entry | Action |
 | --- | --- |
 | **Adaptive Cruise Off / On** | Toggle adaptive following. Default to Off. Turning the option on leaves cruise idle until the driver engages it. Changing the option while cruise is engaged cancels cruise and releases its inputs. |
-| **Following distance** | Select **20 m**, **50 m**, or **100 m**. Show **66 ft**, **164 ft**, or **328 ft** when the game uses imperial units. Use the same physical distances in both unit systems. Default to 50 m. |
+
+Select **Following distance** in MODS. The three choices are **20 m / 66 ft**, **50 m / 164 ft**, and **100 m / 328 ft**. Save the selected distance in metres to `[CruiseControl] FollowingDistanceMeters` in the INI file. Default to 50 m.
 
 Keep the existing shortcut bindings and single- and double-press behavior. A single press can cancel or resume cruise as before. A double press captures the current speed. When Adaptive Cruise is enabled, the set speed is the upper limit for following. The driver can change the set speed or distance while following. Keep the optional HUD and show the driver's set speed even when traffic makes the car travel slower.
 

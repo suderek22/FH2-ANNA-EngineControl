@@ -11,7 +11,8 @@ unsigned binding = 3;
 bool logged_failure = false;
 bool pressed = false;
 
-const char* mod_version(const char*) { return "2.0.2"; }
+char nitro_version[16] = "2.0.2";
+const char* mod_version(const char*) { return nitro_version; }
 void log(FH2Mod*, const char* message) {
     if (std::strstr(message, "unavailable") || std::strstr(message, "could not")) logged_failure = true;
 }
@@ -57,6 +58,8 @@ unsigned cruise_shortcut() { return binding; }
 int main() {
     wchar_t path[32768]{};
     if (!GetEnvironmentVariableW(L"FH2_NITRO_DLL", path, ARRAYSIZE(path))) return 0;
+    GetEnvironmentVariableA("FH2_NITRO_VERSION", nitro_version, sizeof nitro_version);
+    if (!nitro_version[0]) strcpy_s(nitro_version, "2.0.2");
     const auto module = LoadLibraryW(path);
     if (!module) return 1;
     const auto before = nitro_get_state(module);

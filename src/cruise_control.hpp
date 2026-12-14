@@ -30,7 +30,7 @@ public:
         if (target_) target_ = std::clamp(*target_ + delta, minimum_speed, maximum_speed);
     }
 
-    float throttle(float speed, float dt) {
+    float throttle(float speed, float dt, std::optional<float> ceiling = {}) {
         if (!target_) return 0.0f;
         if (dt <= 0.0f) return demand_;
 
@@ -46,7 +46,7 @@ public:
         constexpr float proportional_gain = 0.22f;
         constexpr float integral_gain = 0.075f;
         constexpr float acceleration_gain = 0.14f;
-        const auto error = *target_ - speed;
+        const auto error = std::min(*target_, ceiling.value_or(*target_)) - speed;
         const auto correction = proportional_gain * error - acceleration_gain * acceleration_;
         const auto requested = integral_ + correction;
 
@@ -64,6 +64,8 @@ public:
         demand_ = std::clamp(desired, std::max(0.0f, demand_ - throttle_fall_per_second * dt), ramp_ceiling);
         return demand_;
     }
+
+    void stop_throttle() { reset_demand(); }
 
     std::optional<float> target() const { return target_; }
     bool can_resume() const { return saved_.has_value(); }

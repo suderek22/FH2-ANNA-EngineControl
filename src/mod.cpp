@@ -281,6 +281,12 @@ DWORD WINAPI register_menu(void*) {
               });
     add_entry(*anna, "enginecontrol.cruise.toggle", "enginecontrol.cruise", "Cruise Off",
               [](void*, const char*) { engine_control::native_cruise::toggle(); }, cruise_label);
+    add_entry(*anna, "enginecontrol.cruise.adaptive", "enginecontrol.cruise", "Adaptive Cruise Off",
+              [](void*, const char*) { engine_control::native_cruise::toggle_adaptive(); },
+              [](void*, const char*) -> const char* {
+                  if (!engine_control::native_cruise::adaptive_available()) return "Adaptive Cruise Unavailable";
+                  return engine_control::native_cruise::adaptive() ? "Adaptive Cruise On" : "Adaptive Cruise Off";
+              });
     add_entry(*anna, "enginecontrol.cruise.restore", "enginecontrol.cruise", "Restore last speed",
               [](void*, const char*) { engine_control::native_cruise::resume(); },
               nullptr, [](void*, const char*) -> int { return engine_control::native_cruise::can_resume(); });
@@ -359,6 +365,22 @@ void register_cruise_settings() {
     };
     platform->add_setting(mod, &option);
 
+    static const char* const distances[]{"20 m / 66 ft", "50 m / 164 ft", "100 m / 328 ft"};
+    static constexpr unsigned meters[]{20, 50, 100};
+    option.key = "FollowingDistance";
+    option.label = "Adaptive cruise following distance";
+    option.description = "Choose the gap to the vehicle ahead when adaptive cruise is active.";
+    option.choices = distances;
+    option.choice_count = 3;
+    const auto distance = engine_control::settings::following_distance();
+    option.value = distance == 20 ? 0 : distance == 100 ? 2 : 1;
+    option.on_change = [](void*, const char*, int value) {
+        if (value >= 0 && value < 3 && !engine_control::settings::set_following_distance(meters[value])) {
+            platform->log(mod, "Could not save adaptive cruise following distance.");
+        }
+    };
+    platform->add_setting(mod, &option);
+
     FH2Setting indicator{};
     indicator.size = sizeof indicator;
     indicator.key = "CruiseHud";
@@ -385,6 +407,16 @@ void register_shift_settings() {
     option.on_change = [](void*, const char*, int value) {
         if (!engine_control::settings::set_allow_skip_downshifts(value != 0)) {
             platform->log(mod, "Could not save SkipDownshifts.");
+        }
+    };
+    platform->add_setting(mod, &option);
+    option.key = "SkipUpshifts";
+    option.label = "Skip gears on upshift";
+    option.description = "Let the automatic gearbox go straight to a higher gear when it would upshift again.";
+    option.value = engine_control::settings::allow_skip_upshifts();
+    option.on_change = [](void*, const char*, int value) {
+        if (!engine_control::settings::set_allow_skip_upshifts(value != 0)) {
+            platform->log(mod, "Could not save SkipUpshifts.");
         }
     };
     platform->add_setting(mod, &option);
@@ -429,8 +461,8 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     info.github_repo = "suderek22/FH2-ANNA-EngineControl";
     info.platform_version = "2.9.3";
     info.check_updates = 1;
-    info.description = "ANNA ignition and automatic shift modes for offline driving.";
-    info.offline_only = 1;
+    info.description = "ANNA ignition, automatic shift modes, and cruise control.";
+    info.offline_only = 0;
 
     mod = api->register_mod(&info);
     if (!mod) return 0;

@@ -1,3 +1,4 @@
+#include "adaptive_cruise.hpp"
 #include "auto_drive_mode.hpp"
 #include "cruise_control.hpp"
 #include "engine_braking_hold.hpp"
@@ -130,5 +131,24 @@ int main() {
         hold.update(false, 2520, 0) != 2520) return 18;
     hold.reset();
     if (hold.update(false, 2530, 2000) != 0) return 19;
+    if (skip_upshift(2, 5, 270, 750, 1.0f, read_gear) != 3 ||
+        skip_upshift(2, 5, 270, 500, 1.0f, read_gear) != 2 ||
+        skip_upshift(2, 5, 75, 750, 0.5f, read_gear) != 2 ||
+        skip_upshift(2, 5, 310, 750, 0.75f, read_gear) != 4 ||
+        skip_upshift(2, 3, 310, 750, 0.75f, read_gear) != 2) return 20;
+
+    const CruisePose ego{{0, 0, 0}, {0, 0, 1}, 25};
+    const auto ahead = lead_in_path(ego, {{0, 0, 54.5f}, {0, 0, 1}, 18});
+    if (!ahead || ahead->gap != 50 || ahead->speed != 18 ||
+        lead_in_path(ego, {{3.5f, 0, 54.5f}, {0, 0, 1}, 18}) ||
+        lead_in_path(ego, {{0, 0, -54.5f}, {0, 0, 1}, 18}) ||
+        lead_in_path(ego, {{0, 0, 54.5f}, {0, 0, -1}, 18})) return 21;
+    const auto matching = adaptive_demand(30, 25, 50, *ahead);
+    const auto stopped = adaptive_demand(30, 0, 50, {50, 0});
+    const auto moving_again = adaptive_demand(30, 0, 50, {52, 3});
+    if (matching.speed != 18 || matching.brake <= 0 ||
+        stopped.speed != 0 || stopped.brake <= 0 ||
+        moving_again.speed <= 0 || moving_again.brake != 0 ||
+        adaptive_demand(30, 30, 20, {80, 45}).speed != 30) return 22;
     return 0;
 }
