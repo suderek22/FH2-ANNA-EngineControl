@@ -18,11 +18,10 @@
 namespace engine_control::native_cruise {
 namespace {
 
-constexpr std::uintptr_t car_kind = 0xF62280;
 constexpr std::uintptr_t car_to_state = 0x4C08;
 constexpr std::uintptr_t position_offset = 0x10;
-constexpr std::uintptr_t forward_offset = 0x50;
-constexpr std::uintptr_t velocity_offset = 0x40;
+constexpr std::uintptr_t forward_offset = 0x40;
+constexpr std::uintptr_t velocity_offset = 0x50;
 constexpr std::uintptr_t transmission_offset = 0xE54;
 constexpr std::uintptr_t input_copy = 0x12ECA35;
 constexpr std::uintptr_t brake_output = 0x12ECEE5;
@@ -59,7 +58,6 @@ CruiseShortcut shortcut;
 std::atomic<bool> imperial{};
 std::atomic<bool> adaptive_enabled{};
 bool traffic_available{};
-int (*original_kind)(void*);
 struct TrafficSample {
     std::uintptr_t car{};
     std::uintptr_t state{};
@@ -71,6 +69,7 @@ std::uintptr_t lead_car{};
 bool holding_stop{};
 bool hold_needs_resume{};
 std::uint64_t last_follow_report{};
+std::uint64_t last_roster{};
 unsigned sampled_drivatars{};
 unsigned sampled_traffic{};
 unsigned invalid_poses{};
@@ -119,21 +118,17 @@ std::uintptr_t read_car_state(std::uintptr_t car) {
     }
 }
 
-int observe_car_kind(void* entity) {
-    const auto kind = original_kind(entity);
-    if (!adaptive_enabled.load() || (kind != 1 && kind != 2)) return kind;
-    std::unique_lock lock(state_mutex, std::try_to_lock);
-    if (!lock) return kind;
+void observe_roster_car(const void* entity, int kind, void* user) {
+    if (kind != 1 && kind != 2) return;
+    const auto now = *static_cast<const std::uint64_t*>(user);
     const auto car = reinterpret_cast<std::uintptr_t>(entity);
-    const auto now = GetTickCount64();
-    auto slot = std::find_if(traffic.begin(), traffic.end(), [car](auto& sample) { return sample.car == car; });
-    if (slot != traffic.end() && now - slot->time < 35) return kind;
     const auto state = read_car_state(car);
     CruisePose pose{};
     if (!read_pose(state, pose)) {
         ++invalid_poses;
-        return kind;
+        return;
     }
+    auto slot = std::find_if(traffic.begin(), traffic.end(), [car](auto& sample) { return sample.car == car; });
     if (slot == traffic.end()) {
         slot = std::find_if(traffic.begin(), traffic.end(),
                             [now](auto& sample) { return !sample.car || now - sample.time > sample_timeout; });
@@ -143,7 +138,6 @@ int observe_car_kind(void* entity) {
         if (kind == 1) ++sampled_drivatars;
         else ++sampled_traffic;
     }
-    return kind;
 }
 
 void reset_following() {
@@ -344,16 +338,9 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
         brake_hook = api->hook_instruction(mod, "Engine Control: adaptive service brake",
                                            brake_site, brake_after_transmission, nullptr);
     }
-    const bool brake_available = brake_hook && api->enable_hooks(mod, brake_hook);
-    constexpr std::uint8_t kind_signature[]{0x8B, 0x81, 0x08, 0x4D, 0, 0, 0xC3};
-    auto* kind_site = static_cast<std::uint8_t*>(game_base) + car_kind;
-    if (brake_available && std::memcmp(kind_site, kind_signature, sizeof kind_signature) == 0) {
-        auto* traffic_hook = api->hook_function(mod, "Engine Control: adaptive cruise traffic", kind_site,
-            reinterpret_cast<void*>(&observe_car_kind), reinterpret_cast<void**>(&original_kind));
-        traffic_available = traffic_hook && api->enable_hooks(mod, traffic_hook);
-    }
-    api->log(mod, traffic_available ? "Adaptive cruise traffic and service-brake hooks available." :
-                                     "Adaptive cruise traffic or service-brake hook unavailable.");
+    traffic_available = brake_hook && api->enable_hooks(mod, brake_hook);
+    api->log(mod, traffic_available ? "Adaptive cruise roster sampling and service brake available." :
+                                     "Adaptive cruise service-brake hook unavailable.");
     enabled.store(true);
     return true;
 }
@@ -363,7 +350,7 @@ bool available() { return enabled.load(); }
 void observe(const CarSample* sample, const void* hud) {
     if (!available()) return;
     if (sample && hud) observe_units(hud);
-    const auto now = GetTickCount64();
+    auto now = GetTickCount64();
     const auto state = sample ? reinterpret_cast<std::uintptr_t>(sample->state) : 0;
     const bool running = sample && native_ignition::engine_running(*sample);
     bool check_context;
@@ -384,6 +371,10 @@ void observe(const CarSample* sample, const void* hud) {
         local_car = sample ? sample->car : nullptr;
         last_sample = now;
         if (!running) cancel();
+        if (running && adaptive_enabled.load() && now - last_roster >= 50) {
+            last_roster = now;
+            visit_player_car_roster(base, observe_roster_car, &now);
+        }
         check_context = running && cruise.target() && now - last_context_check >= 100;
     }
     if (check_context) {
