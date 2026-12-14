@@ -16,7 +16,8 @@ namespace {
 
 using Vector = CruiseVector;
 using Address = std::uintptr_t;
-constexpr Address create_world = 0x12C0C10;
+constexpr Address track_manager = 0x365AD70;
+constexpr Address simulation_vtable = 0x2C5FAE0;
 constexpr Address destroy_world = 0x12ACF30;
 constexpr Address playable_world_vtable = 0x2EB5C00;
 constexpr Address world_polygon_provider = 0x20088;
@@ -46,12 +47,10 @@ struct alignas(16) Bounds {
     float max_padding{};
 };
 using PolygonQuery = int (*)(void*, const Bounds*, int, const void**, const void**, std::uint8_t);
-void** (*original_create_world)(void*, void**);
 void (*original_destroy_world)(void*);
 bool terrain_available{};
 std::mutex world_mutex;
-void* active_world{};
-bool terrain_query_reported{};
+Address reported_world{};
 std::uint64_t last_terrain_log{};
 void* core{};
 void* sound{};
@@ -224,34 +223,36 @@ float scan_terrain_end(void* provider, const Scan& scan, float sign) {
     return std::max(0.0f, gap - 0.18f);
 }
 
-void** register_world(void* factory, void** output) {
-    auto** result = original_create_world(factory, output);
-    if (result && *result) {
-        std::lock_guard lock(world_mutex);
-        active_world = *result;
-        terrain_query_reported = false;
+Address driving_world() {
+    __try {
+        const auto manager = read<Address>(base, track_manager);
+        if (!manager) return 0;
+        const auto simulation = read<Address>(manager, 0x18);
+        if (!simulation || read<Address>(simulation, 0) != base + simulation_vtable) return 0;
+        const auto world = read<Address>(simulation, 0x328);
+        return world && read<Address>(world, 0) == base + playable_world_vtable ? world : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
     }
-    return result;
 }
 
 void unregister_world(void* world) {
-    {
-        std::lock_guard lock(world_mutex);
-        if (active_world == world) active_world = nullptr;
-    }
+    std::lock_guard lock(world_mutex);
+    const auto address = reinterpret_cast<Address>(world);
+    if (reported_world == address) reported_world = 0;
     original_destroy_world(world);
 }
 
 void scan_terrain(Scan& scan, bool rear, bool front, std::uint64_t now) {
     std::unique_lock lock(world_mutex, std::try_to_lock);
-    if (!lock || !active_world) return;
-    const auto world = reinterpret_cast<Address>(active_world);
-    if (read<Address>(world, 0) != base + playable_world_vtable) return;
+    if (!lock) return;
+    const auto world = driving_world();
+    if (!world) return;
     const auto provider = world + world_polygon_provider;
     if (read<Address>(provider, 0) != base + world_polygon_vtable) return;
 
-    if (!terrain_query_reported) {
-        terrain_query_reported = true;
+    if (reported_world != world) {
+        reported_world = world;
         platform->log(owner, "Parking sensors querying active driving-world collision geometry.");
     }
     const auto rear_gap = rear ? scan_terrain_end(reinterpret_cast<void*>(provider), scan, -1.0f) : max_range;
@@ -296,10 +297,7 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
         auto* remove = api->hook_function(mod, "Engine Control: release parking collision world",
             reinterpret_cast<void*>(base + destroy_world), reinterpret_cast<void*>(&unregister_world),
             reinterpret_cast<void**>(&original_destroy_world));
-        auto* create = api->hook_function(mod, "Engine Control: capture parking collision world",
-            reinterpret_cast<void*>(base + create_world), reinterpret_cast<void*>(&register_world),
-            reinterpret_cast<void**>(&original_create_world));
-        terrain_available = remove && create && api->enable_hooks(mod, remove) && api->enable_hooks(mod, create);
+        terrain_available = remove && api->enable_hooks(mod, remove);
     }
     return available;
 }
