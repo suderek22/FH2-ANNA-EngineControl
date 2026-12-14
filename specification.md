@@ -53,3 +53,37 @@ If ignition control is unavailable, disable the engine action. If automatic shif
 4. **Sport** reproduces the stock automatic shift schedule under the same test conditions. Test Eco and Normal on cars with different RPM ranges and verify that neither mode causes persistent gear hunting or invalid shifts.
 5. Selecting any mode in Manual or Manual with Clutch leaves manual shifting and clutch behavior unaffected. Switching back to Automatic applies the selected mode.
 6. After a car swap or respawn, the submenu reflects the active car's ignition state and the session's drive mode. If an integration capability is missing or the add-on unloads, the base ANNA menu and stock automatic shifting continue to work.
+
+## Cruise control in 0.6.x
+
+### ANNA controls
+
+Under **Car → Engine Control → Cruise Control**, keep the existing engage, cancel, signed speed adjustment, and restore-last-speed actions. Add two rows:
+
+| Entry | Action |
+| --- | --- |
+| **Adaptive Cruise Off / On** | Toggle adaptive following. Default to Off. Turning the option on leaves cruise idle until the driver engages it. Changing the option while cruise is engaged cancels cruise and releases its inputs. |
+| **Following distance** | Select **20 m**, **50 m**, or **100 m**. Show **66 ft**, **164 ft**, or **328 ft** when the game uses imperial units. Use the same physical distances in both unit systems. Default to 50 m. |
+
+Keep the existing shortcut bindings and single- and double-press behavior. A single press can cancel or resume cruise as before. A double press captures the current speed. When Adaptive Cruise is enabled, the set speed is the upper limit for following. The driver can change the set speed or distance while following. Keep the optional HUD and show the driver's set speed even when traffic makes the car travel slower.
+
+### Following and stop-and-go
+
+- Select the closest valid vehicle ahead in the player's projected driving path. Account for curves and heading so parallel traffic, oncoming vehicles, and cars the player is passing do not become targets. Use the gap between the vehicles rather than their center-to-center distance. Filter brief changes in target position to avoid hunting, while reacting promptly to a vehicle cutting in.
+- Follow the lead vehicle up to the set speed and regulate the selected gap. Ease off the throttle first and use the service brake when coasting is insufficient. Coordinate throttle and braking so they do not fight each other. When the path is clear, return smoothly toward the set speed.
+- If the lead vehicle stops, bring the player's car to a full stop and hold it. Resume automatically when a valid lead vehicle pulls away and the path ahead is clear. If the target disappears while stopped or its data becomes unreliable, keep the car stopped and require an explicit resume after the path and vehicle state can be verified. The minimum speed for a fresh cruise engagement does not apply to a stop and restart in an active following session.
+- Player brake input, ANNA cancel, or the configured shortcut cancel cruise immediately. Release mod-controlled inputs when cancelled, when the engine is switched off, or when the player loses control of the car. Cancel across resets, car swaps, and session changes. Keep the game's existing protections and driver inputs available.
+- Remove the add-on's offline-only flag in the implementation. Allow adaptive following in online free roam when valid remote-player vehicle data is available. Read remote vehicle state only and apply throttle or braking only to the local player car. If remote vehicle data is stale, unavailable, or unsuitable for tracking during a follow, suspend the controller and require the driver to resume. When reliable tracking is unavailable at engagement, show that adaptive following is unavailable. Verify this separately from offline AI traffic support.
+
+### Other changes in 0.6.x
+
+- Add **Skip gears on upshift** to MODS, off by default, independently of **Skip gears on downshift**. In automatic transmission, allow a direct upshift when the active schedule would request another upshift immediately after the first. Respect the stock car and transmission limits. Manual and Manual with Clutch remain unaffected.
+- Extend NitroSystem compatibility to **2.0.3** while retaining **2.0.2** support. Keep the cruise HUD embedded in the DLL. Verify the combined speedometer and NOS layout with analog and digital speedometers and verify shared **LB** behavior for a cruise tap, double tap, and nitro hold.
+
+### Cruise acceptance criteria
+
+1. With Adaptive Cruise off, verify conventional cruise, speed adjustments, shortcuts, HUD, and brake cancellation.
+2. With Adaptive Cruise on and a clear road, verify that the car holds the set speed. Follow slower traffic and verify that the car settles near the selected gap without repeated throttle or brake surges. Check all three distance settings and both display unit systems.
+3. Follow a car to a full stop, verify that the player's car stays stopped, then verify automatic pullaway after the lead car moves. Repeat with the lead car disappearing while stopped and verify that the player car does not pull away on its own.
+4. Verify target selection through curves, adjacent-lane traffic, a cut-in, and when the lead vehicle leaves the driving path. Verify that manual braking cancels both during moving follow and while stopped.
+5. Check offline traffic and online player vehicles separately. In online tests, verify safe handling of stale data and disconnects, and confirm inputs affect only the local car.
