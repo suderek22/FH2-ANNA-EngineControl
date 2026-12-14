@@ -50,7 +50,7 @@ struct AdaptiveDemand {
 };
 
 inline float approach_gap(float selected, float speed, float lead_speed) {
-    constexpr float full_gap_speed = 20.0f / 3.6f;
+    constexpr float full_gap_speed = 30.0f / 3.6f;
     constexpr float stopped_gap = 2.0f;
     const auto fraction = std::clamp(std::max(speed, lead_speed) / full_gap_speed, 0.0f, 1.0f);
     const auto blend = fraction * fraction * (3.0f - 2.0f * fraction);

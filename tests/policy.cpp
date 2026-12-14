@@ -162,8 +162,8 @@ int main() {
         cut_in <= normal_brake || ramp_adaptive_brake(normal_brake, {20.0f, 0.0f}, 0.05f) != 0.0f) return 26;
     for (const float configured : {10.0f, 20.0f, 30.0f}) {
         if (approach_gap(configured, 0, 0) != 2.0f ||
-            approach_gap(configured, 20.0f / 3.6f, 0) != configured ||
-            approach_gap(configured, 10.0f / 3.6f, 0) != (configured + 2.0f) / 2.0f) return 27;
+            approach_gap(configured, 30.0f / 3.6f, 0) != configured ||
+            approach_gap(configured, 15.0f / 3.6f, 0) != (configured + 2.0f) / 2.0f) return 27;
     }
     return 0;
 }

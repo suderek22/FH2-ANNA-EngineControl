@@ -318,6 +318,13 @@ void input(FH2Context* context, void*) {
             cancel();
             return;
         }
+        // The driver can accelerate through an adaptive slowdown. Return the
+        // untouched pedal input and keep the set speed for when they let go.
+        if (accelerator > 0.05f) {
+            reset_following();
+            cruise.stop_throttle();
+            return;
+        }
         const auto demand = follow(state, now, speed);
         if (!demand) {
             cancel();
@@ -326,10 +333,6 @@ void input(FH2Context* context, void*) {
         adaptive_brake = ramp_adaptive_brake(adaptive_brake, *demand, dt);
         last_adaptive_brake = adaptive_brake > 0.02f ? now : 0;
         if (adaptive_brake > 0.0f) {
-            if (accelerator > 0.05f) {
-                cancel();
-                return;
-            }
             const float zero = 0.0f;
             cruise.stop_throttle();
             std::memcpy(&context->xmm[0].u32[0], &zero, sizeof zero);
