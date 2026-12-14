@@ -153,5 +153,12 @@ int main() {
         moving_again.speed <= 0 || moving_again.brake != 0 ||
         adaptive_demand(30, 30, 20, {80, 45}).speed != 30) return 22;
     if (adaptive_demand(30, 8, 20, {2.5f, 3}).brake != 1.0f) return 24;
+    if (adaptive_demand(30, 25, 20, {48, 17}).brake != 0.0f ||
+        adaptive_demand(30, 25, 20, {25, 17}).brake <= 0.0f ||
+        adaptive_demand(30, 25, 20, {25, 17}).urgent) return 25;
+    const auto normal_brake = ramp_adaptive_brake(0.0f, {20.0f, 0.5f}, 0.05f);
+    const auto cut_in = ramp_adaptive_brake(0.0f, {0.0f, 1.0f, true}, 0.05f);
+    if (normal_brake <= 0.0f || normal_brake > 0.03f ||
+        cut_in <= normal_brake || ramp_adaptive_brake(normal_brake, {20.0f, 0.0f}, 0.05f) != 0.0f) return 26;
     return 0;
 }

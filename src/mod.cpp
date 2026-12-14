@@ -365,15 +365,15 @@ void register_cruise_settings() {
     };
     platform->add_setting(mod, &option);
 
-    static const char* const distances[]{"20 m / 66 ft", "50 m / 164 ft", "100 m / 328 ft"};
-    static constexpr unsigned meters[]{20, 50, 100};
+    static const char* const distances[]{"10 m / 33 ft", "20 m / 66 ft", "30 m / 98 ft"};
+    static constexpr unsigned meters[]{10, 20, 30};
     option.key = "FollowingDistance";
     option.label = "Adaptive cruise following distance";
     option.description = "Choose the gap to the vehicle ahead when adaptive cruise is active.";
     option.choices = distances;
     option.choice_count = 3;
     const auto distance = engine_control::settings::following_distance();
-    option.value = distance == 20 ? 0 : distance == 100 ? 2 : 1;
+    option.value = distance == 10 ? 0 : distance == 30 ? 2 : 1;
     option.on_change = [](void*, const char*, int value) {
         if (value >= 0 && value < 3 && !engine_control::settings::set_following_distance(meters[value])) {
             platform->log(mod, "Could not save adaptive cruise following distance.");

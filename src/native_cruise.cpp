@@ -68,6 +68,7 @@ std::array<TrafficSample, 96> traffic;
 std::uintptr_t lead_car{};
 bool holding_stop{};
 bool hold_needs_resume{};
+float adaptive_brake{};
 std::uint64_t last_follow_report{};
 std::uint64_t last_roster{};
 unsigned sampled_drivatars{};
@@ -144,6 +145,7 @@ void reset_following() {
     lead_car = 0;
     holding_stop = false;
     hold_needs_resume = false;
+    adaptive_brake = 0.0f;
 }
 
 bool cancel() {
@@ -306,7 +308,8 @@ void input(FH2Context* context, void*) {
             cancel();
             return;
         }
-        if (demand->brake > 0.0f) {
+        adaptive_brake = ramp_adaptive_brake(adaptive_brake, *demand, dt);
+        if (adaptive_brake > 0.0f) {
             if (accelerator > 0.05f) {
                 cancel();
                 return;
@@ -314,7 +317,7 @@ void input(FH2Context* context, void*) {
             const float zero = 0.0f;
             cruise.stop_throttle();
             std::memcpy(&context->xmm[0].u32[0], &zero, sizeof zero);
-            pending_brake = {context->rcx, demand->brake};
+            pending_brake = {context->rcx, adaptive_brake};
             return;
         }
         const auto throttle = std::max(accelerator, cruise.throttle(speed, dt, demand->speed));
@@ -447,8 +450,9 @@ bool adaptive() { return adaptive_enabled.load(); }
 void toggle_adaptive() {
     if (!adaptive_available()) return;
     std::lock_guard lock(state_mutex);
-    cancel();
+    reset_following();
     traffic.fill({});
+    last_roster = 0;
     const bool next = !adaptive_enabled.load();
     adaptive_enabled.store(next);
     platform->log(owner, next ? "Adaptive cruise mode enabled." : "Adaptive cruise mode disabled.");

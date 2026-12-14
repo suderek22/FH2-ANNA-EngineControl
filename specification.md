@@ -62,16 +62,16 @@ Under **Car → Engine Control → Cruise Control**, keep the existing engage, c
 
 | Entry | Action |
 | --- | --- |
-| **Adaptive Cruise Off / On** | Toggle adaptive following. Default to Off. Turning the option on leaves cruise idle until the driver engages it. Changing the option while cruise is engaged cancels cruise and releases its inputs. |
+| **Adaptive Cruise Off / On** | Toggle adaptive following. Default to Off. Turning the option on leaves cruise idle until the driver engages it. Changing the option while driving with cruise engaged keeps the current set speed and switches the controller between fixed-speed and adaptive operation. |
 
-Select **Following distance** in MODS. The three choices are **20 m / 66 ft**, **50 m / 164 ft**, and **100 m / 328 ft**. Save the selected distance in metres to `[CruiseControl] FollowingDistanceMeters` in the INI file. Default to 50 m.
+Select **Following distance** in MODS. The three choices are **10 m / 33 ft**, **20 m / 66 ft**, and **30 m / 98 ft**. Save the selected distance in metres to `[CruiseControl] FollowingDistanceMeters` in the INI file. Default to 20 m.
 
 Keep the existing shortcut bindings and single- and double-press behavior. A single press can cancel or resume cruise as before. A double press captures the current speed. When Adaptive Cruise is enabled, the set speed is the upper limit for following. The driver can change the set speed or distance while following. Keep the optional HUD and show the driver's set speed even when traffic makes the car travel slower.
 
 ### Following and stop-and-go
 
 - Select the closest valid vehicle ahead in the player's projected driving path. Account for curves and heading so parallel traffic, oncoming vehicles, and cars the player is passing do not become targets. Use the gap between the vehicles rather than their center-to-center distance. Filter brief changes in target position to avoid hunting, while reacting promptly to a vehicle cutting in.
-- Follow the lead vehicle up to the set speed and regulate the selected gap. Ease off the throttle first and use the service brake when coasting is insufficient. Coordinate throttle and braking so they do not fight each other. When the path is clear, return smoothly toward the set speed.
+- Follow the lead vehicle up to the set speed and regulate the selected gap. Ease off the throttle first and ramp in service braking when coasting is insufficient. Allow a faster brake response for a close cut-in with a high closing speed. Coordinate throttle and braking so they do not fight each other. When the path is clear, return smoothly toward the set speed.
 - If the lead vehicle stops, bring the player's car to a full stop and hold it. Resume automatically when a valid lead vehicle pulls away and the path ahead is clear. If the target disappears while stopped or its data becomes unreliable, keep the car stopped and require an explicit resume after the path and vehicle state can be verified. The minimum speed for a fresh cruise engagement does not apply to a stop and restart in an active following session.
 - Player brake input, ANNA cancel, or the configured shortcut cancel cruise immediately. Release mod-controlled inputs when cancelled, when the engine is switched off, or when the player loses control of the car. Cancel across resets, car swaps, and session changes. Keep the game's existing protections and driver inputs available.
 - Remove the add-on's offline-only flag in the implementation. Allow adaptive following in online free roam when valid remote-player vehicle data is available. Read remote vehicle state only and apply throttle or braking only to the local player car. If remote vehicle data is stale, unavailable, or unsuitable for tracking during a follow, suspend the controller and require the driver to resume. When reliable tracking is unavailable at engagement, show that adaptive following is unavailable. Verify this separately from offline AI traffic support.

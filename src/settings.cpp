@@ -19,7 +19,7 @@ std::atomic<unsigned> shortcut{};
 std::atomic<bool> show_hud{true};
 std::atomic<bool> skip_downshifts{};
 std::atomic<bool> skip_upshifts{};
-std::atomic<unsigned> follow_distance{50};
+std::atomic<unsigned> follow_distance{20};
 std::atomic<bool> braking_plus{};
 std::atomic<bool> headlights{true};
 std::uint64_t braking_hold_ms = 2000;
@@ -73,8 +73,12 @@ void load() {
     braking_hold_ms = static_cast<std::uint64_t>(std::llround(braking_hold * 1000.0));
     skip_downshifts.store(read_value(L"DriveMode", L"SkipDownshifts", L"0", 0, 0, 1) != 0.0f);
     skip_upshifts.store(read_value(L"DriveMode", L"SkipUpshifts", L"0", 0, 0, 1) != 0.0f);
-    const auto distance = read_value(L"CruiseControl", L"FollowingDistanceMeters", L"50", 50, 0, 1000);
-    follow_distance.store(distance == 20 || distance == 100 ? static_cast<unsigned>(distance) : 50);
+    const auto distance = read_value(L"CruiseControl", L"FollowingDistanceMeters", L"20", 20, 0, 1000);
+    if (distance == 10 || distance == 20 || distance == 30) {
+        follow_distance.store(static_cast<unsigned>(distance));
+    } else {
+        set_following_distance(20);
+    }
     step.store(static_cast<unsigned>(read_value(L"CruiseControl", L"SpeedStep", L"1", 1, 0, 2)));
     shortcut.store(static_cast<unsigned>(read_value(L"CruiseControl", L"Shortcut", L"0", 0, 0, 4)));
     show_hud.store(read_value(L"CruiseControl", L"ShowHud", L"1", 1, 0, 1) != 0.0f);
@@ -96,7 +100,7 @@ std::uint64_t auto_mode_drop_delay_ms() { return drop_delay_ms; }
 unsigned following_distance() { return follow_distance.load(); }
 
 bool set_following_distance(unsigned meters) {
-    if (meters != 20 && meters != 50 && meters != 100) return false;
+    if (meters != 10 && meters != 20 && meters != 30) return false;
     follow_distance.store(meters);
     return !ini.empty() && WritePrivateProfileStringW(L"CruiseControl", L"FollowingDistanceMeters",
         std::to_wstring(meters).c_str(), ini.c_str());
