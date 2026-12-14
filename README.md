@@ -60,11 +60,11 @@ Bind **Left Stick click**, **Right Stick click**, **LB**, or **Back** from MODS.
 
 ### Neutral and manual reverse selection
 
-Enable **Neutral gear** to shift through **Reverse ? Neutral ? first** in Manual and Manual with Clutch, or **Reverse ? Neutral ? Drive** in Automatic. Neutral lets you coast and rev freely. Enable **Manual Reverse in Automatic** if you want to use your usual shift buttons to select Reverse and return to Drive in Automatic.
+Enable **Neutral gear** to shift through **Reverse / Neutral / first** in Manual and Manual with Clutch, or **Reverse / Neutral / Drive** in Automatic. Neutral lets you coast and rev freely. Enable **Manual Reverse in Automatic** if you want to use your usual shift buttons to select Reverse and return to Drive in Automatic.
 
 ## What you can change in MODS
 
-Open **Pause ? MODS ? YOUR MODS ? FH2 ANNA Engine Control**.
+Open **Pause / MODS / YOUR MODS / FH2 ANNA Engine Control**.
 
 | Setting | What it changes | Default |
 | --- | --- | --- |
