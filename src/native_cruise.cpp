@@ -152,9 +152,17 @@ void block_automatic_reverse(FH2Context* context, void*) {
 
 void keep_neutral(FH2Context* context, void*) {
     std::unique_lock lock(state_mutex, std::try_to_lock);
-    if (!lock || !selected_car(context->rbx)) return;
-    const auto gear = *reinterpret_cast<const std::uint8_t*>(context->rbx + current_gear);
-    if (selected_direction == 9 || gear == 9) context->rflags |= 1u << 6;
+    if (!lock || context->rbx + dynamics_to_state != local_state ||
+        GetTickCount64() - last_sample > sample_timeout) return;
+    const auto* dynamics = reinterpret_cast<const std::uint8_t*>(context->rbx);
+    const auto gear = dynamics[current_gear];
+    const auto target = dynamics[current_gear + 1];
+    const bool automatic_neutral = selected_car(context->rbx) && selected_direction == 9;
+    const bool manual_neutral = !local_automatic && assistance_context &&
+        settings::vehicle_option(settings::VehicleOption::neutral) &&
+        (target == 9 || dynamics[0x1548] == 9);
+    if (automatic_neutral || (selected_car(context->rbx) && gear == 9) || manual_neutral)
+        context->rflags |= 1u << 6;
 }
 
 void block_reverse_pedal_shift(FH2Context* context, void*) {
@@ -462,7 +470,10 @@ void input(FH2Context* context, void*) {
     float brake;
     std::memcpy(&brake, &context->xmm[0].u32[1], sizeof brake);
     brake_held = !std::isfinite(brake) || brake > brake_cancel;
-    local_automatic = read<int>(context->rcx, transmission_offset) == 0;
+    const auto transmission = read<int>(context->rcx, transmission_offset);
+    local_automatic = transmission == 0;
+    float clutch;
+    std::memcpy(&clutch, &context->xmm[1].u32[0], sizeof clutch);
     float accelerator;
     std::memcpy(&accelerator, &context->xmm[0].u32[0], sizeof accelerator);
     raw_accelerator = std::isfinite(accelerator) ? accelerator : 0.0f;
@@ -470,7 +481,25 @@ void input(FH2Context* context, void*) {
     const auto gear = read<std::uint8_t>(context->rcx, current_gear);
     const auto speed = read<float>(state, vehicle_speed);
 
-    const bool launch_active = assistance_context && local_engine_running && local_automatic &&
+    if (!local_automatic && selector_available && assistance_context &&
+        now - last_sample <= sample_timeout && settings::vehicle_option(settings::VehicleOption::neutral)) {
+        const auto target_gear = read<std::uint8_t>(context->rcx, current_gear + 1);
+        const bool up = (context->r8 & 0xFF) != 0;
+        const bool down = (context->rdx & 0xFF) != 0;
+        if (up != down && ((target_gear == 0 && up) || (target_gear == 1 && down))) {
+            // Replace only the Reverse ? first transition. Native shift flags
+            // still handle all forward shifts and exits from Neutral.
+            context->rax = (context->rax & ~std::uint64_t{0xFF}) | 9;
+            context->r8 &= ~std::uint64_t{0xFF};
+            context->rdx &= ~std::uint64_t{0xFF};
+        } else if (target_gear == 9 && down && std::abs(speed) >= 0.6f) {
+            context->rdx &= ~std::uint64_t{0xFF};
+        }
+    }
+
+    const bool launch_clutch_ready = transmission != 2 || clutch >= 0.8f;
+    const bool launch_active = launch_clutch_ready && assistance_context && local_engine_running &&
+        !(adaptive_enabled.load() && cruise.target()) &&
         now - last_sample <= sample_timeout && gear == 1 && std::abs(speed) < 0.45f &&
         (!selector_active || selected_direction == 1) && launch_idle > 0.0f && brake >= 0.60f && accelerator >= 0.70f &&
         settings::vehicle_option(settings::VehicleOption::launch_control);
