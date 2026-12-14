@@ -1,0 +1,22 @@
+#pragma once
+
+#include "car_probe.hpp"
+
+struct FH2ModApi;
+struct FH2Mod;
+
+namespace engine_control::native_cruise {
+
+bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base);
+bool available();
+void observe(const CarSample* sample, const void* hud);
+bool active();
+bool can_resume();
+int target_speed();
+int speed_step();
+const char* speed_units();
+void toggle();
+void resume();
+void adjust(int direction);
+
+} // namespace engine_control::native_cruise
