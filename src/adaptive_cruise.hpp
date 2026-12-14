@@ -26,8 +26,8 @@ struct LeadVehicle {
     float speed;
 };
 
-inline std::optional<LeadVehicle> lead_in_path(const CruisePose& ego, const CruisePose& other) {
-    if (ego.forward.dot(other.forward) < 0.75f) return {};
+inline std::optional<LeadVehicle> lead_in_path(const CruisePose& ego, const CruisePose& other, bool tracking = false) {
+    if (ego.forward.dot(other.forward) < (tracking ? 0.68f : 0.75f)) return {};
     // The bisector follows the chord between two cars on a bend. Limit the
     // allowable heading change to avoid selecting vehicles across junctions.
     const auto chord = ego.forward + other.forward;
@@ -35,7 +35,9 @@ inline std::optional<LeadVehicle> lead_in_path(const CruisePose& ego, const Crui
     const auto delta = other.position - ego.position;
     const auto ahead = delta.dot(direction);
     const auto lateral = delta - direction * ahead;
-    if (ahead <= 0.0f || ahead > 180.0f || lateral.dot(lateral) > 2.25f) return {};
+    // Give the current lead a little room before dropping it at the boundary.
+    const auto corridor = tracking ? 1.9f : 1.5f;
+    if (ahead <= 0.0f || ahead > 180.0f || lateral.dot(lateral) > corridor * corridor) return {};
     // Physics positions are vehicle centres. Use a nominal combined half-length
     // until the vehicle dimensions are available to the native sampler.
     return LeadVehicle{std::max(0.0f, ahead - 4.5f), other.speed};

@@ -143,6 +143,8 @@ int main() {
         lead_in_path(ego, {{3.5f, 0, 54.5f}, {0, 0, 1}, 18}) ||
         lead_in_path(ego, {{0, 0, -54.5f}, {0, 0, 1}, 18}) ||
         lead_in_path(ego, {{0, 0, 54.5f}, {0, 0, -1}, 18})) return 21;
+    const CruisePose at_boundary{{1.7f, 0, 54.5f}, {0, 0, 1}, 18};
+    if (lead_in_path(ego, at_boundary) || !lead_in_path(ego, at_boundary, true)) return 23;
     const auto matching = adaptive_demand(30, 25, 50, *ahead);
     const auto stopped = adaptive_demand(30, 0, 50, {50, 0});
     const auto moving_again = adaptive_demand(30, 0, 50, {52, 3});

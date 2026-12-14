@@ -162,6 +162,7 @@ std::optional<AdaptiveDemand> follow(std::uintptr_t state, std::uint64_t now, fl
     CruisePose ego{};
     if (!read_pose(state, ego) || ego.speed < -0.5f) return {};
     std::optional<LeadVehicle> closest;
+    std::optional<LeadVehicle> tracked;
     std::uintptr_t closest_car{};
     bool previous_fresh = false;
     unsigned fresh_count{};
@@ -169,10 +170,16 @@ std::optional<AdaptiveDemand> follow(std::uintptr_t state, std::uint64_t now, fl
         if (!candidate.car || candidate.state == state || now - candidate.time > sample_timeout) continue;
         ++fresh_count;
         previous_fresh = previous_fresh || candidate.car == lead_car;
-        const auto lead = lead_in_path(ego, candidate.pose);
-        if (!lead || lead->speed < -0.5f || (closest && lead->gap >= closest->gap)) continue;
+        const auto lead = lead_in_path(ego, candidate.pose, candidate.car == lead_car);
+        if (!lead || lead->speed < -0.5f) continue;
+        if (candidate.car == lead_car) tracked = lead;
+        if (closest && lead->gap >= closest->gap) continue;
         closest = lead;
         closest_car = candidate.car;
+    }
+    if (tracked && closest && tracked->gap - closest->gap < 2.5f) {
+        closest = tracked;
+        closest_car = lead_car;
     }
     if (now - last_follow_report >= 2500) {
         char text[144];
