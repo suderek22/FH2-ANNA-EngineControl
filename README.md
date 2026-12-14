@@ -1,6 +1,6 @@
 # FH2-ANNA Engine Control
 
-**Version 0.7.5 · Forza Horizon 2 on Azimuth · Offline free roam**
+**Version 0.7.6 · Forza Horizon 2 on Azimuth · Offline free roam**
 
 Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or use adaptive cruise to follow traffic. The add-on also includes parking sensors, Launch Control, Neutral, and manual wipers. Open the driving controls in **ANNA → Car → Engine Control**.
 
@@ -56,7 +56,7 @@ Bind **Left Stick click**, **Right Stick click**, **LB**, or **Back** from MODS.
 
 ![Example launch targets of 2,300 RPM for a 5,000 RPM limit, 3,220 RPM for 7,000 RPM, and 4,140 RPM for 9,000 RPM.](docs/graphics/launch-control.png)
 
-Enable **Launch Control** in MODS. Hold the brake and accelerator in first gear while stopped. In **Manual with Clutch**, hold the clutch as well. The mod controls throttle to hold RPM near **46% of the lower of the redline and rev limiter**. Release the brake, or the clutch in Manual with Clutch, to release the RPM hold. The optional dashboard notification appears when Launch Control arms.
+**Launch Control** is on by default and can be changed in MODS. Hold the brake and accelerator in first gear while stopped. In **Manual with Clutch**, hold the clutch as well. The mod controls throttle to hold RPM near **46% of the lower of the redline and rev limiter**. Release the brake, or the clutch in Manual with Clutch, to release the RPM hold. The optional dashboard notification appears when Launch Control arms.
 
 ### Neutral and manual reverse selection
 
@@ -70,15 +70,15 @@ Open **Pause ? MODS ? YOUR MODS ? FH2 ANNA Engine Control**.
 | --- | --- | --- |
 | **Starter volume** | Volume of the starter recordings built into the release DLL. | 20% |
 | **Headlights follow ignition** | Headlights that were on at shutdown go dark and come back on at restart. | On |
-| **Radio follows ignition** | Turns off the radio at shutdown and restores the last station when the engine starts. | Off |
-| **Steering Memory** | Holds the steering angle with the engine off. You can still steer at 30% of the normal adjustment rate. | Off |
+| **Radio follows ignition** | Turns off the radio at shutdown and restores the last station when the engine starts. | On |
+| **Steering Memory** | Holds the steering angle with the engine off. You can still steer at 30% of the normal adjustment rate. | On |
 | **Skip gears on downshift / upshift** | Allow separate automatic gear-skipping options in each direction. | Off |
 | **Manual Reverse in Automatic** | Use shift buttons to move between Drive and Reverse in Automatic. | Off |
 | **Neutral gear** | Add Neutral between Reverse and first gear or Drive. | Off |
 | **Engine Braking+** | Keep the Sport shift schedule while braking and briefly after brake release. | Off |
-| **Emergency Stop Signal** | Flash the brake lights during emergency braking on eligible cars. The default cutoff applies to cars made after 2005. | Off |
-| **Hazards after emergency stop** | Flash the hazards automatically after a qualifying emergency stop. | Off |
-| **Launch Control** | Hold a launch RPM while stopped in first. | Off |
+| **Emergency Stop Signal** | Flash the brake lights during emergency braking on eligible cars. The default cutoff applies to cars made after 2005. | On |
+| **Hazards after emergency stop** | Flash the hazards automatically after a qualifying emergency stop. | On |
+| **Launch Control** | Hold a launch RPM while stopped in first. | On |
 | **Launch Control notification** | Show a dashboard notification when Launch Control arms. | On |
 | **Parking Sensors** | Choose Off, Rear, or All. | Off |
 | **Cruise speed step** | Choose 2, 5, or 10 km/h, or 1, 3, or 5 mph. ANNA shows the step in the game's units. | 5 km/h or 3 mph |

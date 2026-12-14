@@ -35,15 +35,15 @@ struct VehicleSetting {
 };
 
 constexpr VehicleSetting vehicle_settings[]{
-    {L"Braking", L"EmergencyStopSignal", 0, 1},
-    {L"Braking", L"EmergencyHazards", 0, 1},
+    {L"Braking", L"EmergencyStopSignal", 1, 1},
+    {L"Braking", L"EmergencyHazards", 1, 1},
     {L"DriveMode", L"NeutralGear", 0, 1},
     {L"DriveMode", L"ManualReverseInAutomatic", 0, 1},
     {L"ParkingSensors", L"Mode", 0, 2},
-    {L"Ignition", L"RadioFollowsIgnition", 0, 1},
-    {L"LaunchControl", L"Enabled", 0, 1},
+    {L"Ignition", L"RadioFollowsIgnition", 1, 1},
+    {L"LaunchControl", L"Enabled", 1, 1},
     {L"LaunchControl", L"Notification", 1, 1},
-    {L"Ignition", L"SteeringMemory", 0, 1},
+    {L"Ignition", L"SteeringMemory", 1, 1},
 };
 std::array<std::atomic<int>, static_cast<unsigned>(VehicleOption::count)> vehicle_values;
 static_assert(ARRAYSIZE(vehicle_settings) == vehicle_values.size());

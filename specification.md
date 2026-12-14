@@ -95,7 +95,7 @@ Use these features on the active player-controlled car in free roam. Bind to the
 
 ### Emergency Stop Signal
 
-- Add **Emergency Stop Signal** to MODS. Default **Off**. Also expose **Hazards after emergency stop**, default **Off**, as a separate option that applies only when Emergency Stop Signal is enabled.
+- Add **Emergency Stop Signal** to MODS. Default **On**. Also expose **Hazards after emergency stop**, default **On**, as a separate option that applies only when Emergency Stop Signal is enabled.
 - Persist both settings in the INI. Add an INI-only cutoff year, default **2005**. With the default cutoff, cars from **2006 onward** qualify. Setting the year to **0** allows all model years. Use the selected car's model year, including modded cars with valid year data. When the cutoff is active and the year is unknown, leave the feature inactive.
 - During emergency braking, rapidly flash the eligible car's brake lamps through the native light output. Detect an emergency using sustained hard service braking and measured deceleration above a minimum road speed. Consider both driver and adaptive cruise brake requests. Tune the thresholds and flash cadence in-game. Ordinary braking, parking manoeuvres, and a stopped car holding its brakes use steady native lamps.
 - End flashing when the emergency ends or the car stops. If the hazard option is enabled and the car comes to a full stop as part of that braking event, turn on the native hazards. Turn the hazards this feature activated off when the car moves away or the driver manually changes their state. Preserve hazards the driver already had on, and leave normal indicators and brake lamps under the game's control outside the event.
@@ -124,7 +124,7 @@ Use these features on the active player-controlled car in free roam. Bind to the
 
 ### Radio Off
 
-- Add **Radio follows ignition** to MODS. Default **Off** and persist the option in the INI.
+- Add **Radio follows ignition** to MODS. Default **On** and persist the option in the INI.
 - After confirmed engine shutdown, remember the playing station and switch the radio to the game's Off state. After a successful restart, tune back to that station if it is still available. If the radio was already off, leave it off. If the driver changed the radio while the engine was off, respect the driver's choice.
 - Scope the remembered station to the ignition cycle and discard it on car or session changes. Restore the station through the game's radio controls. Verify stock and custom stations, FH2 Radio Wheel, and a failed or delayed restart. With the option off, ignition leaves the radio as the driver set it.
 
@@ -136,14 +136,14 @@ Use these features on the active player-controlled car in free roam. Bind to the
 
 ### Launch Control
 
-- Add optional **Launch Control** in MODS, default **Off**, with a separate **Launch Control notification** toggle, default **On** when the feature is enabled. Show the optional notification in the native dashboard or HUD style. Localize the status text.
+- Add optional **Launch Control** in MODS, default **On**, with a separate **Launch Control notification** toggle, default **On** when the feature is enabled. Show the optional notification in the native dashboard or HUD style. Localize the status text.
 - Arm only with a running engine, a stationary car, a valid forward launch gear, and the driver holding the brake. The driver requests launch RPM with the accelerator while holding the brake. Use a target derived from the active engine and its rev limits, with calibration for individual vehicles or powertrains. Revalidate the target after vehicle changes or engine swaps. If a valid target cannot be determined, leave launch control unavailable for that car.
 - Hold the launch RPM while the activation conditions are met. Release the hold when the driver releases the brake to launch. Adaptive cruise, Neutral, Reverse, loss of a valid gear, or lifting off the accelerator cancel arming. In Manual with Clutch, also hold the clutch while arming. Releasing either the brake or clutch ends the RPM hold. The driver controls clutch engagement throughout the launch. Retain the game's traction assists and rev protections.
 - Verify distinct targets on cars with different engines, a launch after brake release, cancellation before launch, and any available native-style notification. Verify that ordinary starts remain unchanged with the feature disabled.
 
 ### Steering Memory
 
-- Add **Steering Memory** to MODS. Default **Off** and persist the option in the INI.
+- Add **Steering Memory** to MODS. Default **On** and persist the option in the INI.
 - When the engine shuts down, retain the front-wheel steering angle. A centred or released controller stick leaves the wheels where they are. Deliberate steering input can move the wheels in either direction, including back toward centre, at **30% of the normal steering rate**. Keep the vehicle's normal steering angle limits.
 - Restore normal steering response on successful engine restart and clear the remembered angle on a car swap, reset, or feature disable. Use the applied steering angle so the front-wheel animation and vehicle steering agree if the car rolls with the engine off.
-- Verify with the wheels turned both ways, centred controller input, and movement toward and away from centre. Compare the rate with the engine running, verify behavior while rolling, and confirm the default Off preserves existing steering behavior.
+- Verify with the wheels turned both ways, centred controller input, and movement toward and away from centre. Compare the rate with the engine running, verify behavior while rolling, and confirm that switching the option Off restores stock steering behavior.
