@@ -4,6 +4,7 @@
 #include "native_ignition.hpp"
 #include "settings.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -15,6 +16,10 @@ namespace {
 
 using Vector = CruiseVector;
 using Address = std::uintptr_t;
+constexpr Address camera_polygons = 0x3933E0;
+constexpr Address world_polygon_provider = 0x20088;
+constexpr Address world_polygon_vtable = 0x2EB46C0;
+constexpr Address query_world_polygons = 0x12CC610;
 constexpr Address studio_update = 0x1A9C7B0;
 constexpr Address get_core = 0x1A98080;
 constexpr Address create_sound = 0x1997740;
@@ -32,6 +37,16 @@ const FH2ModApi* platform;
 FH2Mod* owner;
 Address base;
 int (*original_update)(void*);
+struct alignas(16) Bounds {
+    Vector min;
+    float min_padding{};
+    Vector max;
+    float max_padding{};
+};
+using PolygonQuery = int (*)(void*, const Bounds*, int, const void**, const void**, std::uint8_t);
+PolygonQuery original_camera_query{};
+bool terrain_available{};
+thread_local std::uint64_t last_terrain_log{};
 void* core{};
 void* sound{};
 bool available{};
@@ -140,6 +155,113 @@ struct Scan {
     std::array<float, 2> gap{max_range, max_range};
 };
 
+struct TerrainProbe {
+    const void* car{};
+    Vector position{};
+    Vector forward{};
+    std::array<bool, 2> ends{};
+    std::uint64_t time{};
+};
+TerrainProbe pending_terrain;
+TerrainProbe terrain_result;
+std::array<float, 2> terrain_gap{};
+std::mutex terrain_mutex;
+
+Vector cross(Vector a, Vector b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+float obstacle_distance(Vector start, Vector direction, Vector a, Vector b, Vector c) {
+    const auto ab = b - a;
+    const auto ac = c - a;
+    const auto normal = cross(ab, ac);
+    // Ignore road and other surfaces inclined less than roughly 45 degrees.
+    constexpr float miss = max_range + 0.18f;
+    if (normal.y * normal.y >= 0.5f * normal.dot(normal)) return miss;
+    const auto p = cross(direction, ac);
+    const auto det = ab.dot(p);
+    if (std::abs(det) < 0.00001f) return miss;
+    const auto offset = start - a;
+    const auto u = offset.dot(p) / det;
+    const auto q = cross(offset, ab);
+    const auto v = direction.dot(q) / det;
+    const auto distance = ac.dot(q) / det;
+    return u >= 0.0f && v >= 0.0f && u + v <= 1.0f && distance >= 0.0f ? distance : miss;
+}
+
+float scan_terrain_end(void* provider, const TerrainProbe& probe, float sign) {
+    const auto direction = probe.forward * sign;
+    auto lateral = cross({0, 1, 0}, direction);
+    const auto length = lateral.dot(lateral);
+    if (length < 0.1f) return max_range;
+    lateral = lateral * (0.72f / std::sqrt(length));
+    const auto start = probe.position + direction * (bumper - 0.18f);
+    const auto finish = start + direction * (max_range + 0.18f);
+    const Bounds bounds{
+        {std::min(start.x, finish.x) - std::abs(lateral.x) - 0.02f,
+         std::min(start.y, finish.y) + 0.13f,
+         std::min(start.z, finish.z) - std::abs(lateral.z) - 0.02f},
+        0.0f,
+        {std::max(start.x, finish.x) + std::abs(lateral.x) + 0.02f,
+         std::max(start.y, finish.y) + 0.60f,
+         std::max(start.z, finish.z) + std::abs(lateral.z) + 0.02f}
+    };
+    constexpr int capacity = 384;
+    std::array<const void*, capacity> polygons;
+    std::array<const void*, capacity> vertex_tables;
+    const auto count = fn<PolygonQuery>(query_world_polygons)(provider, &bounds, capacity,
+        polygons.data(), vertex_tables.data(), 0);
+    float gap = max_range + 0.18f;
+    for (int i = 0; i < std::min(count, capacity); ++i) {
+        const auto polygon = reinterpret_cast<Address>(polygons[i]);
+        const auto vertices = reinterpret_cast<Address>(vertex_tables[i]);
+        if (!polygon || !vertices) continue;
+        const auto a = read<Vector>(vertices, 16ull * read<unsigned>(polygon, 4));
+        const auto b = read<Vector>(vertices, 16ull * read<unsigned>(polygon, 8));
+        const auto c = read<Vector>(vertices, 16ull * read<unsigned>(polygon, 12));
+        for (const float height : {0.15f, 0.42f, 0.58f}) {
+            for (const float across : {-1.0f, 0.0f, 1.0f}) {
+                const auto ray = start + Vector{0.0f, height, 0.0f} + lateral * across;
+                const auto distance = obstacle_distance(ray, direction, a, b, c);
+                gap = std::min(gap, distance);
+            }
+        }
+    }
+    return std::max(0.0f, gap - 0.18f);
+}
+
+int camera_query(void* accessor, const Bounds* bounds, int capacity, const void** polygons,
+                 const void** vertices, std::uint8_t flags) {
+    TerrainProbe probe;
+    {
+        std::unique_lock lock(terrain_mutex, std::try_to_lock);
+        if (lock) std::swap(probe, pending_terrain);
+    }
+    if (probe.time && GetTickCount64() - probe.time <= 180) {
+        // Borrow the world provider from this live native camera query.
+        // Consume its triangle pointers before leaving the game thread.
+        const auto provider = read<Address>(reinterpret_cast<Address>(accessor), 8) + world_polygon_provider;
+        if (provider != world_polygon_provider && read<Address>(provider, 0) == base + world_polygon_vtable) {
+            std::array<float, 2> measured{max_range, max_range};
+            for (unsigned end = 0; end < measured.size(); ++end) {
+                if (probe.ends[end])
+                    measured[end] = scan_terrain_end(reinterpret_cast<void*>(provider), probe, end == 0 ? -1.0f : 1.0f);
+            }
+            const auto now = GetTickCount64();
+            if ((measured[0] < max_range || measured[1] < max_range) && now - last_terrain_log >= 5000) {
+                last_terrain_log = now;
+                platform->log(owner, "Parking sensors detected terrain.");
+            }
+            std::unique_lock lock(terrain_mutex, std::try_to_lock);
+            if (lock) {
+                terrain_gap = measured;
+                terrain_result = probe;
+            }
+        }
+    }
+    return original_camera_query(accessor, bounds, capacity, polygons, vertices, flags);
+}
+
 void scan_car(const void* car, int, void* user) {
     auto& scan = *static_cast<Scan*>(user);
     if (car == scan.car) return;
@@ -168,6 +290,12 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
         reinterpret_cast<void*>(base + studio_update), reinterpret_cast<void*>(&update_audio),
         reinterpret_cast<void**>(&original_update));
     available = hook && api->enable_hooks(mod, hook);
+    if (available) {
+        auto* terrain = api->hook_function(mod, "Engine Control: parking terrain polygons",
+            reinterpret_cast<void*>(base + camera_polygons), reinterpret_cast<void*>(&camera_query),
+            reinterpret_cast<void**>(&original_camera_query));
+        terrain_available = terrain && api->enable_hooks(mod, terrain);
+    }
     return available;
 }
 
@@ -191,8 +319,20 @@ void observe(const CarSample* sample) {
     if (!rear && !front) return;
 
     Scan scan{sample->car};
-    if (!pose(state, scan.position, scan.forward) ||
-        !visit_player_car_roster(reinterpret_cast<void*>(base), scan_car, &scan)) return;
+    if (!pose(state, scan.position, scan.forward)) return;
+    visit_player_car_roster(reinterpret_cast<void*>(base), scan_car, &scan);
+    if (terrain_available) {
+        std::unique_lock terrain_lock(terrain_mutex, std::try_to_lock);
+        if (terrain_lock) {
+            pending_terrain = {sample->car, scan.position, scan.forward, {rear, front}, now};
+            const auto displacement = terrain_result.position - scan.position;
+            if (terrain_result.car == sample->car && now - terrain_result.time <= 180 &&
+                displacement.dot(displacement) <= 0.36f && terrain_result.forward.dot(scan.forward) > 0.98f) {
+                for (unsigned end = 0; end < scan.gap.size(); ++end)
+                    scan.gap[end] = std::min(scan.gap[end], terrain_gap[end]);
+            }
+        }
+    }
     std::lock_guard lock(queue_mutex);
     for (unsigned end = 0; end < 2; ++end) {
         if (!(end == 0 ? rear : front) || now < due[end] || scan.gap[end] >= max_range) continue;

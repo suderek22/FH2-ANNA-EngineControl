@@ -37,6 +37,7 @@ constexpr std::uintptr_t reverse_pedal_path = 0x12ECCDD;
 constexpr std::uintptr_t weather_call = 0x30071C;
 constexpr std::uintptr_t wiper_timing = 0x1984D71;
 constexpr std::uintptr_t wiper_start_branch = 0x1984DBE;
+constexpr std::uintptr_t wiper_demand_branch = 0x1984DF3;
 constexpr std::uintptr_t hazards_input = 0xF5CA58;
 constexpr std::uintptr_t brake_light_input = 0xF7EA69;
 constexpr std::uintptr_t dynamics_to_state = 0x3A0;
@@ -303,14 +304,18 @@ bool player_weather(void* weather, float dt, void* output) {
 void native_wipe_timing(FH2Context* context, void*) {
     if (native_wiper_request != Wipers::low && native_wiper_request != Wipers::high) return;
     const bool high = native_wiper_request == Wipers::high;
-    // These are the native demand, sweep duration, and pause. An already
-    // running sweep retains its existing start and end times.
-    const float demand = 1.0f;
+    // An active sweep retains its existing start and end times.
     const float duration = high ? 0.55f : 0.90f;
     const float pause = high ? 0.12f : 0.65f;
-    std::memcpy(&context->xmm[10].u32[0], &demand, sizeof demand);
     std::memcpy(&context->xmm[13].u32[0], &duration, sizeof duration);
     std::memcpy(&context->xmm[12].u32[0], &pause, sizeof pause);
+}
+
+void request_manual_sweep(FH2Context* context, void*) {
+    // Take the native start branch without changing the weather intensity
+    // that the game copies into the windscreen effect state.
+    if (native_wiper_request == Wipers::low || native_wiper_request == Wipers::high)
+        context->rflags &= ~std::uint64_t{(1u << 6) | 1u};
 }
 
 void inhibit_next_wipe(FH2Context* context, void*) {
@@ -572,8 +577,9 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
         reinterpret_cast<void**>(&update_weather));
     auto* timing = attach_wiper(wiper_timing, "Engine Control: native wiper timing", native_wipe_timing);
     auto* gate = attach_wiper(wiper_start_branch, "Engine Control: native wiper start", inhibit_next_wipe);
-    wiper_hook_installed = weather && timing && gate && api->enable_hooks(mod, timing) &&
-        api->enable_hooks(mod, gate) && api->enable_hooks(mod, weather);
+    auto* demand = attach_wiper(wiper_demand_branch, "Engine Control: manual wiper demand", request_manual_sweep);
+    wiper_hook_installed = weather && timing && gate && demand && api->enable_hooks(mod, timing) &&
+        api->enable_hooks(mod, gate) && api->enable_hooks(mod, demand) && api->enable_hooks(mod, weather);
     constexpr std::uint8_t gear_signature[]{0x0F, 0xB6, 0x8B, 0x48, 0x15, 0, 0};
     constexpr std::uint8_t reverse_signature[]{0xC5, 0xAA, 0x58, 0x83, 0x48, 0x0E, 0, 0};
     constexpr std::uint8_t neutral_gate_signature[]{0x0F, 0x84, 0x86, 0x03, 0, 0};
