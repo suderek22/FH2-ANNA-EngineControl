@@ -88,3 +88,55 @@ Keep the existing shortcut bindings and single- and double-press behavior. A sin
 3. Follow a car to a full stop, verify that the player's car stays stopped, then verify automatic pullaway after the lead car moves. Repeat with the lead car disappearing while stopped and verify that the player car does not pull away on its own.
 4. Verify target selection through curves, adjacent-lane traffic, a cut-in, and when the lead vehicle leaves the driving path. Verify that manual braking cancels both during moving follow and while stopped.
 5. Check offline traffic and online player vehicles separately. In online tests, verify safe handling of stale data and disconnects, and confirm inputs affect only the local car.
+
+## 0.7.0 vehicle controls and assists
+
+Use these features on the active player-controlled car in free roam. Bind to the new car after a swap or reset. Release temporary controls and clear transient state on session changes, when the car stops accepting player input, or when the add-on unloads. Each feature must fall back to the game's behavior when its required capability is unavailable. Verify offline behavior first and validate each feature separately before enabling it in online free roam.
+
+### Emergency Stop Signal
+
+- Add **Emergency Stop Signal** to MODS. Default **Off**. Also expose **Hazards after emergency stop**, default **Off**, as a separate option that applies only when Emergency Stop Signal is enabled.
+- Persist both settings in the INI. Add an INI-only cutoff year, default **2005**. With the default cutoff, cars from **2006 onward** qualify. Setting the year to **0** allows all model years. Use the selected car's model year, including modded cars with valid year data. When the cutoff is active and the year is unknown, leave the feature inactive.
+- During emergency braking, rapidly flash the eligible car's brake lamps through the native light output. Detect an emergency using sustained hard service braking and measured deceleration above a minimum road speed. Consider both driver and adaptive cruise brake requests. Tune the thresholds and flash cadence in-game. Ordinary braking, parking manoeuvres, and a stopped car holding its brakes use steady native lamps.
+- End flashing when the emergency ends or the car stops. If the hazard option is enabled and the car comes to a full stop as part of that braking event, turn on the native hazards. Turn the hazards this feature activated off when the car moves away or the driver manually changes their state. Preserve hazards the driver already had on, and leave normal indicators and brake lamps under the game's control outside the event.
+- Verify that a hard stop flashes the brake lamps on a 2006-or-newer car at the default cutoff, including with the headlights on. Check a 2005 car, normal braking, a hard slowdown that ends without stopping, and the optional hazard handoff after a full stop.
+
+### Neutral
+
+- Add **Neutral gear** to MODS. Default **Off** and persist the choice in the INI. When enabled on a supported car, include **N** in the gear roster.
+- Find the game's native neutral state, shift requests, gear indexing, and HUD bindings. Verify the existing Neutral swatchbins and use the native **N** indicator in both analog and digital HUDs. Confirm this on the supported game build before exposing the setting as available.
+- Neutral disconnects engine torque from the driven wheels. The engine can idle or rev while the car coasts, and the service brake still works. Enter Neutral only through a deliberate driver selection. In Automatic, keep the car in Neutral until the driver deliberately selects a drive gear. Preserve the game's reverse and forward gear protections and suspend cruise and launch control while Neutral is selected.
+- Verify deliberate selection of **N** and return to drive in Automatic, Manual, and Manual with Clutch where supported. Test stationary and rolling selection, free revving, braking, and the HUD indicator. With Neutral disabled, verify the stock gear roster and shift sequence.
+
+### Parking Sensors
+
+- Add **Parking Sensors** to MODS with **Off**, **Rear**, and **All**. Default **Off** and persist the selection in the INI. Rear mode works when Reverse is selected at parking speeds. All adds the front zone while reversing and during low-speed forward movement in the same parking manoeuvre. End the manoeuvre at normal driving speed or when the driver leaves the car.
+- Use the car's dimensions and heading to detect obstacles near its bumpers. The beeps start within sensing range, repeat faster as clearance decreases, and become continuous at very short range. Filter brief detections and use separate front and rear zones. Ignore the player's own car, the road surface, and obstacles outside the relevant zone.
+- Use the game's 3D audio engine with emitters at the front and rear bumpers. Evaluate native sounds first, then use a suitable licensed or original parking-sensor beep if needed. The sound should be distinct from game UI sounds and follow the car, with the correct front or rear location in the mix.
+- Verify the three settings while reversing toward a wall or car. In All, verify the front zone, including when moving forward during the manoeuvre. Verify spatial placement in cockpit and chase view and silence with no obstacle, outside parking speeds, and after leaving the manoeuvre.
+
+### Radio Off
+
+- Add **Radio follows ignition** to MODS. Default **Off** and persist the option in the INI.
+- After confirmed engine shutdown, remember the playing station and switch the radio to the game's Off state. After a successful restart, tune back to that station if it is still available. If the radio was already off, leave it off. If the driver changed the radio while the engine was off, respect the driver's choice.
+- Scope the remembered station to the ignition cycle and discard it on car or session changes. Restore the station through the game's radio controls. Verify stock and custom stations, FH2 Radio Wheel, and a failed or delayed restart. With the option off, ignition leaves the radio as the driver set it.
+
+### Wiper Control
+
+- Add **Wipers** under **ANNA → Car → Engine Control**. Default **Auto**. Offer **Auto**, **Off**, **Low**, and **High**, with additional positions only if the car exposes distinct native speeds. Show the selected mode in ANNA.
+- Auto uses the game's rain response. Off keeps the wipers parked even in rain. Low and High run the requested speed on supported cars in wet or dry conditions. Use the native animation, park position, and sound where supported. Return control of the wipers to the weather system immediately when selecting Auto.
+- Verify in changing weather, in cockpit and chase view. Check that Off works in rain, the supported manual speeds differ, and Auto restores the weather response. Re-evaluate the available modes on a car swap and hide unsupported commands.
+
+### Launch Control
+
+- Add optional **Launch Control** in MODS, default **Off**, with a separate **Launch Control notification** toggle, default **On** when the feature is enabled. Show the optional notification in the native dashboard or HUD style. Localize the status text.
+- Arm only with a running engine, a stationary car, a valid forward launch gear, and the driver holding the brake. The driver requests launch RPM with the accelerator while holding the brake. Use a target derived from the active engine and its rev limits, with calibration for individual vehicles or powertrains. Revalidate the target after vehicle changes or engine swaps. If a valid target cannot be determined, leave launch control unavailable for that car.
+- Hold the launch RPM while the activation conditions are met. Release the hold when the driver releases the brake to launch. Adaptive cruise, Neutral, Reverse, loss of a valid gear, or lifting off the accelerator cancel arming. Manual with Clutch requires validating the clutch and release sequence separately before enabling that configuration. Retain the game's traction assists and rev protections.
+- Verify distinct targets on cars with different engines, a launch after brake release, cancellation before launch, and any available native-style notification. Verify that ordinary starts remain unchanged with the feature disabled.
+
+### Steering Memory
+
+- Add **Steering Memory** to MODS. Default **Off** and persist the option in the INI.
+- When the engine shuts down, retain the front-wheel steering angle. A centred or released controller stick leaves the wheels where they are. Deliberate steering input can move the wheels in either direction, including back toward centre, at **30% of the normal steering rate**. Keep the vehicle's normal steering angle limits.
+- Restore normal steering response on successful engine restart and clear the remembered angle on a car swap, reset, or feature disable. Use the applied steering angle so the front-wheel animation and vehicle steering agree if the car rolls with the engine off.
+- Verify with the wheels turned both ways, centred controller input, and movement toward and away from centre. Compare the rate with the engine running, verify behavior while rolling, and confirm the default Off preserves existing steering behavior.
