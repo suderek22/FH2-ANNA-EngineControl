@@ -26,6 +26,7 @@ constexpr std::uintptr_t transmission_offset = 0xE54;
 constexpr std::uintptr_t input_copy = 0x12ECA35;
 constexpr std::uintptr_t brake_output = 0x12ECEE5;
 constexpr std::uintptr_t processed_brake = 0x1534;
+constexpr std::uintptr_t brake_light_input = 0xF7EA69;
 constexpr std::uintptr_t dynamics_to_state = 0x3A0;
 constexpr std::uintptr_t vehicle_speed = 0xE28;
 constexpr std::uintptr_t current_gear = 0xE40;
@@ -69,6 +70,7 @@ std::uintptr_t lead_car{};
 bool holding_stop{};
 bool hold_needs_resume{};
 float adaptive_brake{};
+std::uint64_t last_adaptive_brake{};
 std::uint64_t last_follow_report{};
 std::uint64_t last_roster{};
 unsigned sampled_drivatars{};
@@ -141,11 +143,24 @@ void observe_roster_car(const void* entity, int kind, void* user) {
     }
 }
 
+void add_adaptive_brake_light(FH2Context* context, void*) {
+    // The car is about to store the presentation brake signal calculated
+    // from the native pedal inputs. Keep any input the game already supplied.
+    std::unique_lock lock(state_mutex, std::try_to_lock);
+    if (!lock || context->rbx != reinterpret_cast<std::uintptr_t>(local_car) ||
+        !last_adaptive_brake || GetTickCount64() - last_adaptive_brake > 125) return;
+    float signal;
+    std::memcpy(&signal, &context->xmm[7].u32[0], sizeof signal);
+    const auto lit = std::max(signal, adaptive_brake);
+    std::memcpy(&context->xmm[7].u32[0], &lit, sizeof lit);
+}
+
 void reset_following() {
     lead_car = 0;
     holding_stop = false;
     hold_needs_resume = false;
     adaptive_brake = 0.0f;
+    last_adaptive_brake = 0;
 }
 
 bool cancel() {
@@ -309,6 +324,7 @@ void input(FH2Context* context, void*) {
             return;
         }
         adaptive_brake = ramp_adaptive_brake(adaptive_brake, *demand, dt);
+        last_adaptive_brake = adaptive_brake > 0.02f ? now : 0;
         if (adaptive_brake > 0.0f) {
             if (accelerator > 0.05f) {
                 cancel();
@@ -351,6 +367,13 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
     traffic_available = brake_hook && api->enable_hooks(mod, brake_hook);
     api->log(mod, traffic_available ? "Adaptive cruise roster sampling and service brake available." :
                                      "Adaptive cruise service-brake hook unavailable.");
+    constexpr std::uint8_t light_signature[]{0xC5, 0xFA, 0x11, 0xBB, 0xA8, 0x51, 0, 0};
+    auto* light_site = static_cast<std::uint8_t*>(game_base) + brake_light_input;
+    if (traffic_available && std::memcmp(light_site, light_signature, sizeof light_signature) == 0) {
+        auto* light_hook = api->hook_instruction(mod, "Engine Control: adaptive brake lamps",
+                                                 light_site, add_adaptive_brake_light, nullptr);
+        if (light_hook) api->enable_hooks(mod, light_hook);
+    }
     enabled.store(true);
     return true;
 }

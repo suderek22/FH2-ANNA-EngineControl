@@ -49,8 +49,16 @@ struct AdaptiveDemand {
     bool urgent{};
 };
 
+inline float approach_gap(float selected, float speed, float lead_speed) {
+    constexpr float full_gap_speed = 20.0f / 3.6f;
+    constexpr float stopped_gap = 2.0f;
+    const auto fraction = std::clamp(std::max(speed, lead_speed) / full_gap_speed, 0.0f, 1.0f);
+    const auto blend = fraction * fraction * (3.0f - 2.0f * fraction);
+    return stopped_gap + (selected - stopped_gap) * blend;
+}
+
 inline AdaptiveDemand adaptive_demand(float set_speed, float speed, float distance, LeadVehicle lead) {
-    const auto error = lead.gap - distance;
+    const auto error = lead.gap - approach_gap(distance, speed, lead.speed);
     const auto lead_speed = std::max(0.0f, lead.speed);
     const auto room = std::max(0.0f, error);
 

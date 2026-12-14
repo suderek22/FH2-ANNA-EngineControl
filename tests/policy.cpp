@@ -146,7 +146,7 @@ int main() {
     const CruisePose at_boundary{{1.7f, 0, 54.5f}, {0, 0, 1}, 18};
     if (lead_in_path(ego, at_boundary) || !lead_in_path(ego, at_boundary, true)) return 23;
     const auto matching = adaptive_demand(30, 25, 50, *ahead);
-    const auto stopped = adaptive_demand(30, 0, 50, {50, 0});
+    const auto stopped = adaptive_demand(30, 0, 20, {2, 0});
     const auto moving_again = adaptive_demand(30, 0, 50, {52, 3});
     if (matching.speed != 18 || matching.brake <= 0 ||
         stopped.speed != 0 || stopped.brake <= 0 ||
@@ -160,5 +160,10 @@ int main() {
     const auto cut_in = ramp_adaptive_brake(0.0f, {0.0f, 1.0f, true}, 0.05f);
     if (normal_brake <= 0.0f || normal_brake > 0.03f ||
         cut_in <= normal_brake || ramp_adaptive_brake(normal_brake, {20.0f, 0.0f}, 0.05f) != 0.0f) return 26;
+    for (const float configured : {10.0f, 20.0f, 30.0f}) {
+        if (approach_gap(configured, 0, 0) != 2.0f ||
+            approach_gap(configured, 20.0f / 3.6f, 0) != configured ||
+            approach_gap(configured, 10.0f / 3.6f, 0) != (configured + 2.0f) / 2.0f) return 27;
+    }
     return 0;
 }
