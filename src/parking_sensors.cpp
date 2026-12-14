@@ -65,7 +65,7 @@ struct Request {
 std::array<Request, 2> queue;
 std::array<std::uint64_t, 2> due{};
 const void* local_car{};
-std::uint64_t last_reverse{};
+bool parking_armed{};
 std::uint64_t last_probe{};
 
 template<typename T>
@@ -305,21 +305,26 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
 void observe(const CarSample* sample) {
     if (!available) return;
     const auto now = GetTickCount64();
-    if (sample && sample->car != local_car) {
-        last_reverse = 0;
+    const auto car = sample ? sample->car : nullptr;
+    if (car != local_car) {
+        parking_armed = false;
         due.fill(0);
-        local_car = sample->car;
+        local_car = car;
     }
     const auto mode = settings::vehicle_option(settings::VehicleOption::parking_sensors);
-    if (!mode || !sample || std::abs(sample->speed) > 3.5f || now - last_probe < 65 ||
-        !native_ignition::in_local_free_roam(*sample)) return;
-    last_probe = now;
+    constexpr float speed_limit = 15.0f / 3.6f;
+    if (!mode || !sample || !(std::abs(sample->speed) <= speed_limit) ||
+        !native_ignition::in_local_free_roam(*sample)) {
+        parking_armed = false;
+        return;
+    }
     const auto state = reinterpret_cast<Address>(sample->state);
     const auto gear = read<std::uint8_t>(state - 0x3A0, 0xE40);
-    if (gear == 0) last_reverse = now;
     const bool rear = gear == 0;
-    const bool front = mode == 2 && last_reverse && now - last_reverse < 8000;
-    if (!rear && !front) return;
+    if (rear) parking_armed = true;
+    const bool front = mode == 2 && parking_armed && (rear || gear == 1);
+    if ((!rear && !front) || now - last_probe < 65) return;
+    last_probe = now;
 
     Scan scan{sample->car};
     if (!pose(state, scan.position, scan.forward)) return;

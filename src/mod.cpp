@@ -471,7 +471,7 @@ void register_shift_settings() {
     platform->add_setting(mod, &option);
 }
 
-void register_ignition_and_braking_settings() {
+void register_headlight_setting() {
     FH2Setting option{};
     option.size = sizeof option;
     option.kind = FH2_SETTING_ON_OFF;
@@ -485,6 +485,12 @@ void register_ignition_and_braking_settings() {
         }
     };
     platform->add_setting(mod, &option);
+}
+
+void register_engine_braking_setting() {
+    FH2Setting option{};
+    option.size = sizeof option;
+    option.kind = FH2_SETTING_ON_OFF;
     option.key = "EngineBrakingPlus";
     option.label = tr("Engine Braking+");
     option.description = tr("Use Sport shift points while braking in automatic, then return to the selected mode.");
@@ -498,25 +504,29 @@ void register_ignition_and_braking_settings() {
     platform->add_setting(mod, &option);
 }
 
-void register_vehicle_settings() {
+enum class SettingsTopic { ignition, gearbox, braking, launch };
+
+void register_vehicle_settings(SettingsTopic topic) {
     using engine_control::settings::VehicleOption;
     struct Row {
+        SettingsTopic topic;
         VehicleOption setting;
         const char* key;
         const char* label;
         const char* description;
     };
     static Row rows[]{
-        {VehicleOption::emergency_signal, "EmergencyStopSignal", "Emergency Stop Signal", "Flash the brake lights during emergency braking."},
-        {VehicleOption::emergency_hazards, "EmergencyHazards", "Hazards after emergency stop", "Show hazards after an emergency stop."},
-        {VehicleOption::manual_reverse, "ManualReverseInAutomatic", "Manual Reverse in Automatic", "Use shift buttons for Drive and Reverse in Automatic."},
-        {VehicleOption::neutral, "NeutralGear", "Neutral gear", "Select Neutral between Drive and Reverse in Automatic."},
-        {VehicleOption::radio_ignition, "RadioFollowsIgnition", "Radio follows ignition", "Turn the radio off with the engine and restore the station after restarting."},
-        {VehicleOption::launch_control, "LaunchControl", "Launch Control", "Hold brake and throttle in first gear while stationary to prepare a launch."},
-        {VehicleOption::launch_notification, "LaunchNotification", "Launch Control notification", "Show a game notification when Launch Control is ready."},
-        {VehicleOption::steering_memory, "SteeringMemory", "Steering Memory", "Keep the wheel angle with the engine off and reduce steering speed."},
+        {SettingsTopic::braking, VehicleOption::emergency_signal, "EmergencyStopSignal", "Emergency Stop Signal", "Flash the brake lights during emergency braking."},
+        {SettingsTopic::braking, VehicleOption::emergency_hazards, "EmergencyHazards", "Hazards after emergency stop", "Show hazards after an emergency stop."},
+        {SettingsTopic::gearbox, VehicleOption::manual_reverse, "ManualReverseInAutomatic", "Manual Reverse in Automatic", "Use shift buttons for Drive and Reverse in Automatic."},
+        {SettingsTopic::gearbox, VehicleOption::neutral, "NeutralGear", "Neutral gear", "Select Neutral between first gear and Reverse, or between Drive and Reverse in Automatic."},
+        {SettingsTopic::ignition, VehicleOption::radio_ignition, "RadioFollowsIgnition", "Radio follows ignition", "Turn the radio off with the engine and restore the station after restarting."},
+        {SettingsTopic::launch, VehicleOption::launch_control, "LaunchControl", "Launch Control", "Hold brake and throttle in first gear while stationary to prepare a launch."},
+        {SettingsTopic::launch, VehicleOption::launch_notification, "LaunchNotification", "Launch Control notification", "Show a game notification when Launch Control is ready."},
+        {SettingsTopic::ignition, VehicleOption::steering_memory, "SteeringMemory", "Steering Memory", "Keep the wheel angle with the engine off and reduce steering speed."},
     };
     for (auto& row : rows) {
+        if (row.topic != topic) continue;
         FH2Setting option{};
         option.size = sizeof option;
         option.key = row.key;
@@ -532,6 +542,10 @@ void register_vehicle_settings() {
         platform->add_setting(mod, &option);
     }
 
+}
+
+void register_parking_setting() {
+    using engine_control::settings::VehicleOption;
     const char* const choices[]{tr("Off"), tr("Rear"), tr("All")};
     FH2Setting sensors{};
     sensors.size = sizeof sensors;
@@ -571,10 +585,15 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     engine_control::settings::load();
     drive_mode.store(engine_control::settings::saved_drive_mode());
     register_starter_slider();
-    register_cruise_settings();
+    register_headlight_setting();
+    register_vehicle_settings(SettingsTopic::ignition);
     register_shift_settings();
-    register_ignition_and_braking_settings();
-    register_vehicle_settings();
+    register_vehicle_settings(SettingsTopic::gearbox);
+    register_engine_braking_setting();
+    register_vehicle_settings(SettingsTopic::braking);
+    register_vehicle_settings(SettingsTopic::launch);
+    register_parking_setting();
+    register_cruise_settings();
     engine_control::cruise_hud::register_layout(api, mod);
     api->publish_interface(mod, ENGINE_CONTROL_POLICY_INTERFACE, 1, &policy);
 

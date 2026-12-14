@@ -434,6 +434,10 @@ bool can_engage(CarSample& sample) {
 
 enum class CruiseAction { toggle, resume, set_current };
 
+bool adaptive_engaged_for_transmission() {
+    return adaptive_enabled.load() && traffic_available && local_automatic;
+}
+
 void apply_action(CruiseAction action) {
     CarSample sample{};
     const auto allowed = can_engage(sample);
@@ -442,8 +446,8 @@ void apply_action(CruiseAction action) {
     if (action == CruiseAction::toggle && cancel()) return;
     if (!allowed || brake_held || last_sample == 0 || now - last_sample > sample_timeout ||
         local_state != reinterpret_cast<std::uintptr_t>(sample.state) || local_car != sample.car) return;
-    if (adaptive_enabled.load() && (!traffic_available || !local_automatic)) return;
-    if (hold_needs_resume && action == CruiseAction::resume) {
+    const bool use_adaptive = adaptive_engaged_for_transmission();
+    if (use_adaptive && hold_needs_resume && action == CruiseAction::resume) {
         // At a stop, resume only when the former lead can be observed again.
         const auto result = follow(local_state, now, sample.speed);
         if (result && std::any_of(traffic.begin(), traffic.end(), [now](const auto& candidate) {
@@ -452,7 +456,7 @@ void apply_action(CruiseAction action) {
         return;
     }
     if (cruise.engage(sample.speed, action == CruiseAction::resume)) {
-        if (adaptive_enabled.load()) platform->log(owner, "Adaptive cruise engaged.");
+        if (use_adaptive) platform->log(owner, "Adaptive cruise engaged.");
         last_follow_report = 0;
         previous_physics = now;
         last_context_check = now;
@@ -471,7 +475,9 @@ void input(FH2Context* context, void*) {
     std::memcpy(&brake, &context->xmm[0].u32[1], sizeof brake);
     brake_held = !std::isfinite(brake) || brake > brake_cancel;
     const auto transmission = read<int>(context->rcx, transmission_offset);
+    if (local_automatic && transmission != 0) reset_following();
     local_automatic = transmission == 0;
+    const bool use_adaptive = adaptive_engaged_for_transmission();
     float clutch;
     std::memcpy(&clutch, &context->xmm[1].u32[0], sizeof clutch);
     float accelerator;
@@ -499,7 +505,7 @@ void input(FH2Context* context, void*) {
 
     const bool launch_clutch_ready = transmission != 2 || clutch >= 0.8f;
     const bool launch_active = launch_clutch_ready && assistance_context && local_engine_running &&
-        !(adaptive_enabled.load() && cruise.target()) &&
+        !(use_adaptive && cruise.target()) &&
         now - last_sample <= sample_timeout && gear == 1 && std::abs(speed) < 0.45f &&
         (!selector_active || selected_direction == 1) && launch_idle > 0.0f && brake >= 0.60f && accelerator >= 0.70f &&
         settings::vehicle_option(settings::VehicleOption::launch_control);
@@ -516,18 +522,14 @@ void input(FH2Context* context, void*) {
     }
     if (!cruise.target()) return;
     if (!std::isfinite(accelerator) || !std::isfinite(speed) ||
-        gear == 0 || gear >= 9 || (selector_active && selected_direction != 1) || (!adaptive_enabled.load() && speed < CruiseControl::minimum_speed) ||
+        gear == 0 || gear >= 9 || (selector_active && selected_direction != 1) || (!use_adaptive && speed < CruiseControl::minimum_speed) ||
         !context_valid || now - last_sample > sample_timeout || platform->playing_online()) {
         cancel();
         return;
     }
     const auto dt = static_cast<float>(std::min(now - previous_physics, std::uint64_t{50})) * 0.001f;
     previous_physics = now;
-    if (adaptive_enabled.load()) {
-        if (!local_automatic) {
-            cancel();
-            return;
-        }
+    if (use_adaptive) {
         // The driver can accelerate through an adaptive slowdown. Return the
         // untouched pedal input and keep the set speed for when they let go.
         if (accelerator > 0.05f) {
@@ -741,7 +743,7 @@ void observe(const CarSample* sample, const void* hud) {
         }
         notify_launch = launch_armed && !launch_notified;
         launch_notified = launch_armed;
-        if (running && adaptive_enabled.load() && now - last_roster >= 50) {
+        if (running && adaptive_engaged_for_transmission() && now - last_roster >= 50) {
             last_roster = now;
             visit_player_car_roster(base, observe_roster_car, &now);
         }

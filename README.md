@@ -1,8 +1,8 @@
 # FH2-ANNA Engine Control
 
-**Version 0.6.3 · Forza Horizon 2 on Azimuth · Offline free roam**
+**Version 0.7.5 · Forza Horizon 2 on Azimuth · Offline free roam**
 
-Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or use adaptive cruise to follow traffic. Everything you use while driving is in **ANNA → Car → Engine Control**.
+Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or use adaptive cruise to follow traffic. The add-on also includes parking sensors, Launch Control, Neutral, and manual wipers. Open the driving controls in **ANNA → Car → Engine Control**.
 
 ![Player controls. Use ANNA for ignition, drive modes and cruise. Use MODS for starter volume, cruise settings and optional gear skipping.](docs/graphics/controls.png)
 
@@ -11,6 +11,7 @@ Turn the engine off for a roadside stop, choose how early the automatic gearbox 
 | Menu | What it does |
 | --- | --- |
 | **Engine On / Engine Off** | Stop the engine while stationary. After a 1.5-second lockout, start it again while stopped or rolling. Supported cockpit displays and gauges follow the ignition, and the release DLL matches one of its 48 starter recordings to the installed engine. |
+| **Wipers** | Cycle **Auto ? Off ? Low ? High** from the Engine Control menu. Off lets the blades finish their current sweep and leaves new rain on the windscreen. |
 | **Drive Mode** | Choose **Sport**, **Normal**, **Eco**, or **Auto**. ANNA remembers your last selection. |
 | **Engine Braking+** | Use Sport downshifts while braking in automatic. The selected drive mode resumes two seconds after you release the brake by default. |
 | **Cruise Control** | Capture your current speed, use the signed **+ / −** rows to adjust the target, or select **Restore last speed**. Brake or select **Cruise On** to cancel. |
@@ -23,7 +24,7 @@ Engage cruise in offline free roam from **18 km/h** (about **11 mph**). With Ada
 
 The graph uses the higher speed of the two cars to show when the gap starts to shrink.
 
-In **ANNA → Car → Engine Control → Cruise Control**, switch **Adaptive Cruise** on. Engage cruise as usual. If cruise is already active, switching to adaptive keeps your set speed. Adaptive following is off by default and works with automatic transmission in offline free roam.
+In **ANNA → Car → Engine Control → Cruise Control**, switch **Adaptive Cruise** on. Engage cruise as usual. If cruise is already active, switching to adaptive keeps your set speed. Adaptive following is off by default and works with automatic transmission in offline free roam. In Manual and Manual with Clutch, cruise holds your set speed using standard cruise even when Adaptive Cruise is selected.
 
 Your set speed remains the upper limit. With a vehicle ahead, adaptive cruise eases off the throttle or brakes to follow it. Brake lights come on when the system brakes. Choose a **10, 20, or 30 m** gap in MODS. As both cars slow below **30 km/h**, the target gap narrows gradually toward **2 m** at a full stop. The car can hold at a stop and pull away when it can track the lead vehicle moving again.
 
@@ -33,7 +34,7 @@ Press the accelerator to take over temporarily. Release it to resume adaptive co
 
 ![Eco uses 50% of stock shift points, Normal 75%, and Sport 100%. Auto selects Eco below 60% throttle, Normal from 60% to below 80%, and Sport at 80% or higher.](docs/graphics/drive-modes.png)
 
-**Sport** is the default on first launch and uses FH2's stock automatic shift points. Your last selection is restored on the next launch. **Normal** uses **75%** and **Eco** uses **50%** of stock for both upshifts and downshifts. Manual and Manual with Clutch keep their original shifting behavior.
+**Sport** is the default on first launch and uses FH2's stock automatic shift points. Your last selection is restored on the next launch. **Normal** uses **75%** and **Eco** uses **50%** of stock for both upshifts and downshifts. Drive modes change shift points in Automatic only.
 
 In **Auto**, a brief tap in the Normal band keeps you in Eco. Hold 60–79% throttle for a second to enter Normal, or reach 80% to enter Sport immediately. Dropping to a lower mode requires staying below its boundary for **5 seconds** by default. Change the delay to **3–10 seconds** in the INI.
 
@@ -43,38 +44,57 @@ In **Auto**, a brief tap in the Normal band keeps you in Eco. Hold 60–79% thro
 
 Bind **Left Stick click**, **Right Stick click**, **LB**, or **Back** from MODS. A **single press** cancels active cruise, resumes the previous target, or captures the current speed on first use. A **double press** within 350 ms sets the current speed, including while cruise is already active. The original FH2 action assigned to the button still works.
 
+## Parking and launch assists
+
+### Parking Sensors
+
+![Parking sensor activation. Select Reverse to arm. In All mode the front sensors stay active in first gear up to 15 km/h. Going faster disarms the sensors until Reverse is selected again.](docs/graphics/parking-sensors.png)
+
+**Rear** warns behind the car in reverse. **All** checks both ends in reverse and keeps the front sensors available in first gear after you reverse. The sensors detect vehicles and solid terrain such as walls and barriers, and the beeps come from the end of the car that detected the obstacle. Above **15 km/h (about 9 mph)** the sensors switch off until you select Reverse at parking speed again.
+
+### Launch Control
+
+![Example launch targets of 2,300 RPM for a 5,000 RPM limit, 3,220 RPM for 7,000 RPM, and 4,140 RPM for 9,000 RPM.](docs/graphics/launch-control.png)
+
+Enable **Launch Control** in MODS. Hold the brake and accelerator in first gear while stopped. In **Manual with Clutch**, hold the clutch as well. The mod controls throttle to hold RPM near **46% of the lower of the redline and rev limiter**. Release the brake, or the clutch in Manual with Clutch, to release the RPM hold. The optional dashboard notification appears when Launch Control arms.
+
+### Neutral and manual reverse selection
+
+Enable **Neutral gear** to shift through **Reverse ? Neutral ? first** in Manual and Manual with Clutch, or **Reverse ? Neutral ? Drive** in Automatic. Neutral lets you coast and rev freely. Enable **Manual Reverse in Automatic** if you want to use your usual shift buttons to select Reverse and return to Drive in Automatic.
+
 ## What you can change in MODS
 
-Open **Pause → MODS → YOUR MODS → FH2 ANNA Engine Control**.
+Open **Pause ? MODS ? YOUR MODS ? FH2 ANNA Engine Control**.
 
 | Setting | What it changes | Default |
 | --- | --- | --- |
-| **Headlights follow ignition** | Headlights that were on at shutdown go dark and come back on at restart. | On |
-| **Engine Braking+** | Keep the Sport shift schedule while braking and briefly after brake release. | Off |
 | **Starter volume** | Volume of the starter recordings built into the release DLL. | 20% |
+| **Headlights follow ignition** | Headlights that were on at shutdown go dark and come back on at restart. | On |
+| **Radio follows ignition** | Turns off the radio at shutdown and restores the last station when the engine starts. | Off |
+| **Steering Memory** | Holds the steering angle with the engine off. You can still steer at 30% of the normal adjustment rate. | Off |
+| **Skip gears on downshift / upshift** | Allow separate automatic gear-skipping options in each direction. | Off |
+| **Manual Reverse in Automatic** | Use shift buttons to move between Drive and Reverse in Automatic. | Off |
+| **Neutral gear** | Add Neutral between Reverse and first gear or Drive. | Off |
+| **Engine Braking+** | Keep the Sport shift schedule while braking and briefly after brake release. | Off |
+| **Emergency Stop Signal** | Flash the brake lights during emergency braking on eligible cars. The default cutoff applies to cars made after 2005. | Off |
+| **Hazards after emergency stop** | Flash the hazards automatically after a qualifying emergency stop. | Off |
+| **Launch Control** | Hold a launch RPM while stopped in first. | Off |
+| **Launch Control notification** | Show a dashboard notification when Launch Control arms. | On |
+| **Parking Sensors** | Choose Off, Rear, or All. | Off |
 | **Cruise speed step** | Choose 2, 5, or 10 km/h, or 1, 3, or 5 mph. ANNA shows the step in the game's units. | 5 km/h or 3 mph |
 | **Cruise shortcut** | Choose the controller button for single-press and double-press cruise actions. | Off |
-| **Cruise HUD indicator** | Show the icon and set speed beside the speedometer. The icon is grey when idle and green when engaged. | On |
 | **Adaptive cruise following distance** | Choose 10, 20, or 30 m (33, 66, or 98 ft). | 20 m |
-| **Skip gears on upshift** | Let the automatic gearbox go directly to a higher gear when another upshift would otherwise follow. | Off |
-| **Skip gears on downshift** | Let the automatic gearbox go directly to a lower gear when another downshift would otherwise follow, such as 5th → 3rd. | Off |
+| **Cruise HUD indicator** | Show the icon and set speed beside the speedometer. The icon is grey when idle and green when engaged. | On |
 
-The add-on creates `fh2-mods/FH2ANNAEngineControl.ini`. Close Azimuth before editing it. The default settings below include the INI-only hold time for Engine Braking+.
+The add-on creates `fh2-mods/FH2ANNAEngineControl.ini`. Close Azimuth before editing it. These INI-only settings control the Auto mode delay, the Engine Braking+ hold, and the minimum model year for Emergency Stop Signal.
 
 ```ini
-[Ignition]
-SyncHeadlights=1
-
 [DriveMode]
-LastMode=Sport
 AutoModeDropDelaySeconds=5
-SkipDownshifts=0
-SkipUpshifts=0
-EngineBrakingPlus=0
 EngineBrakingHoldSeconds=2
 
-[CruiseControl]
-FollowingDistanceMeters=20
+[Braking]
+EmergencyAfterModelYear=2005
 ```
 
 ANNA and MODS follow the game's language, including Japanese, Korean, and Traditional Chinese.
