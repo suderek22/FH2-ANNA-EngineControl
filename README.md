@@ -11,7 +11,7 @@ Turn the engine off for a roadside stop, choose how early the automatic gearbox 
 | Menu | What it does |
 | --- | --- |
 | **Engine On / Engine Off** | Stop the engine while stationary. After a 1.5-second lockout, start it again while stopped or rolling. Supported cockpit displays and gauges follow the ignition, and the release DLL matches one of its 48 starter recordings to the installed engine. |
-| **Wipers** | Cycle **Auto ? Off ? Low ? High** from the Engine Control menu. Off lets the blades finish their current sweep and leaves new rain on the windscreen. |
+| **Wipers** | Cycle **Auto / Off / Low / High** from the Engine Control menu. Off lets the blades finish their current sweep and leaves new rain on the windscreen. |
 | **Drive Mode** | Choose **Sport**, **Normal**, **Eco**, or **Auto**. ANNA remembers your last selection. |
 | **Engine Braking+** | Use Sport downshifts while braking in automatic. The selected drive mode resumes two seconds after you release the brake by default. |
 | **Cruise Control** | Capture your current speed, use the signed **+ / −** rows to adjust the target, or select **Restore last speed**. Brake or select **Cruise On** to cancel. |
