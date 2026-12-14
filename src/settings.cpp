@@ -1,6 +1,7 @@
 #include "settings.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cwchar>
@@ -25,6 +26,28 @@ std::atomic<bool> headlights{true};
 std::uint64_t braking_hold_ms = 2000;
 Mode drive_mode = Mode::sport;
 constexpr const wchar_t* drive_names[]{L"Eco", L"Normal", L"Sport", L"Auto"};
+
+struct VehicleSetting {
+    const wchar_t* section;
+    const wchar_t* key;
+    int initial;
+    int maximum;
+};
+
+constexpr VehicleSetting vehicle_settings[]{
+    {L"Braking", L"EmergencyStopSignal", 0, 1},
+    {L"Braking", L"EmergencyHazards", 0, 1},
+    {L"DriveMode", L"NeutralGear", 0, 1},
+    {L"DriveMode", L"ManualReverseInAutomatic", 0, 1},
+    {L"ParkingSensors", L"Mode", 0, 2},
+    {L"Ignition", L"RadioFollowsIgnition", 0, 1},
+    {L"LaunchControl", L"Enabled", 0, 1},
+    {L"LaunchControl", L"Notification", 1, 1},
+    {L"Ignition", L"SteeringMemory", 0, 1},
+};
+std::array<std::atomic<int>, static_cast<unsigned>(VehicleOption::count)> vehicle_values;
+static_assert(ARRAYSIZE(vehicle_settings) == vehicle_values.size());
+unsigned cutoff_year = 2005;
 
 bool write_switch(const wchar_t* section, const wchar_t* key, bool value) {
     return !ini.empty() && WritePrivateProfileStringW(section, key, value ? L"1" : L"0", ini.c_str());
@@ -56,6 +79,12 @@ void load() {
     const auto length = GetModuleFileNameW(module, path, ARRAYSIZE(path));
     if (length == 0 || length >= ARRAYSIZE(path)) return;
     ini = std::filesystem::path(path).parent_path() / L"FH2ANNAEngineControl.ini";
+    for (unsigned index = 0; index < vehicle_values.size(); ++index) {
+        const auto& row = vehicle_settings[index];
+        vehicle_values[index].store(static_cast<int>(read_value(row.section, row.key,
+            row.initial ? L"1" : L"0", static_cast<float>(row.initial), 0.0f, static_cast<float>(row.maximum))));
+    }
+    cutoff_year = static_cast<unsigned>(read_value(L"Braking", L"EmergencyAfterModelYear", L"2005", 2005, 0, 2099));
     volume.store(read_value(L"Audio", L"StarterVolume", L"0.2", 0.2f, 0.0f, 1.0f));
     const auto delay = read_value(L"DriveMode", L"AutoModeDropDelaySeconds", L"5", 5.0f, 3.0f, 10.0f);
     drop_delay_ms = static_cast<std::uint64_t>(std::lround(delay * 1000.0f));
@@ -83,6 +112,19 @@ void load() {
     shortcut.store(static_cast<unsigned>(read_value(L"CruiseControl", L"Shortcut", L"0", 0, 0, 4)));
     show_hud.store(read_value(L"CruiseControl", L"ShowHud", L"1", 1, 0, 1) != 0.0f);
 }
+
+int vehicle_option(VehicleOption id) { return vehicle_values[static_cast<unsigned>(id)].load(); }
+
+bool set_vehicle_option(VehicleOption id, int value) {
+    const auto index = static_cast<unsigned>(id);
+    const auto& row = vehicle_settings[index];
+    if (value < 0 || value > row.maximum) return false;
+    vehicle_values[index].store(value);
+    return !ini.empty() && WritePrivateProfileStringW(row.section, row.key,
+        std::to_wstring(value).c_str(), ini.c_str());
+}
+
+unsigned emergency_cutoff_year() { return cutoff_year; }
 
 float starter_volume() { return volume.load(); }
 

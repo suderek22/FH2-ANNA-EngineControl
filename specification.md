@@ -108,6 +108,13 @@ Use these features on the active player-controlled car in free roam. Bind to the
 - Neutral disconnects engine torque from the driven wheels. The engine can idle or rev while the car coasts, and the service brake still works. Enter Neutral only through a deliberate driver selection. In Automatic, keep the car in Neutral until the driver deliberately selects a drive gear. Preserve the game's reverse and forward gear protections and suspend cruise and launch control while Neutral is selected.
 - Verify deliberate selection of **N** and return to drive in Automatic, Manual, and Manual with Clutch where supported. Test stationary and rolling selection, free revving, braking, and the HUD indicator. With Neutral disabled, verify the stock gear roster and shift sequence.
 
+### Manual Reverse selection in Automatic
+
+- Add **Manual Reverse in Automatic** to MODS and persist it in the INI. Default **Off**.
+- When enabled, use the driver's configured manual shift-down and shift-up controls to move between Drive and Reverse. When **Neutral gear** is enabled, the sequence is Drive, Neutral, Reverse on shift-down and the reverse sequence on shift-up.
+- The accelerator and brake no longer select forward or reverse automatically in this mode. Forward gear changes still follow the automatic schedule. Only accept direction changes near a standstill, and retain the current selection on an invalid request. A held button issues one selection per press. Manual and Manual with Clutch keep their existing controls.
+- Verify both directions with Neutral enabled and disabled, remapped shift controls, a held button, and attempted reversal while moving. Check that the normal automatic shift schedule and both manual transmission modes still work.
+
 ### Parking Sensors
 
 - Add **Parking Sensors** to MODS with **Off**, **Rear**, and **All**. Default **Off** and persist the selection in the INI. Rear mode works when Reverse is selected at parking speeds. All adds the front zone while reversing and during low-speed forward movement in the same parking manoeuvre. End the manoeuvre at normal driving speed or when the driver leaves the car.

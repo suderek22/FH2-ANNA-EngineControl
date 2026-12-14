@@ -1,0 +1,206 @@
+#include "parking_sensors.hpp"
+#include "adaptive_cruise.hpp"
+#include "fh2mod.h"
+#include "native_ignition.hpp"
+#include "settings.hpp"
+
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <mutex>
+#include <windows.h>
+
+namespace engine_control::parking_sensors {
+namespace {
+
+using Vector = CruiseVector;
+using Address = std::uintptr_t;
+constexpr Address studio_update = 0x1A9C7B0;
+constexpr Address get_core = 0x1A98080;
+constexpr Address create_sound = 0x1997740;
+constexpr Address play_sound = 0x199B0F0;
+constexpr Address channel_position = 0x19A3F50;
+constexpr Address channel_range = 0x19A4BC0;
+constexpr Address channel_volume = 0x19A6470;
+constexpr Address channel_pause = 0x19A5E50;
+constexpr unsigned sample_count = 2880;
+constexpr unsigned rate = 24000;
+constexpr float max_range = 2.8f;
+constexpr float bumper = 2.15f;
+
+const FH2ModApi* platform;
+FH2Mod* owner;
+Address base;
+int (*original_update)(void*);
+void* core{};
+void* sound{};
+bool available{};
+bool audio_failed{};
+std::array<unsigned char, 44 + 2 * sample_count> wav{};
+std::mutex queue_mutex;
+struct Request {
+    Vector pos{};
+    std::uint64_t time{};
+};
+std::array<Request, 2> queue;
+std::array<std::uint64_t, 2> due{};
+const void* local_car{};
+std::uint64_t last_reverse{};
+std::uint64_t last_probe{};
+
+template<typename T>
+T fn(Address rva) { return reinterpret_cast<T>(base + rva); }
+
+template<typename T>
+T read(Address at, Address offset) { return *reinterpret_cast<const T*>(at + offset); }
+
+void make_beep() {
+    const auto put32 = [](std::size_t offset, std::uint32_t value) { std::memcpy(wav.data() + offset, &value, 4); };
+    const auto put16 = [](std::size_t offset, std::uint16_t value) { std::memcpy(wav.data() + offset, &value, 2); };
+    std::memcpy(wav.data(), "RIFF", 4);
+    put32(4, static_cast<unsigned>(wav.size() - 8));
+    std::memcpy(wav.data() + 8, "WAVEfmt ", 8);
+    put32(16, 16);
+    put16(20, 1);
+    put16(22, 1);
+    put32(24, rate);
+    put32(28, 2 * rate);
+    put16(32, 2);
+    put16(34, 16);
+    std::memcpy(wav.data() + 36, "data", 4);
+    put32(40, 2 * sample_count);
+    for (unsigned i = 0; i < sample_count; ++i) {
+        const auto t = static_cast<float>(i) / rate;
+        const auto phase = 2.0f * 3.14159265f * 1120.0f * t;
+        const auto envelope = std::clamp(std::min(t / 0.007f, (0.12f - t) / 0.018f), 0.0f, 1.0f);
+        const auto sample = static_cast<std::int16_t>(11000.0f * envelope *
+            (std::sin(phase) + 0.16f * std::sin(phase * 2.0f)));
+        put16(44 + 2 * i, static_cast<std::uint16_t>(sample));
+    }
+}
+
+bool play(void* studio, Vector pos) {
+    __try {
+        if (!core && fn<int (*)(void*, void**)>(get_core)(studio, &core) != 0) return false;
+        if (!sound) {
+            alignas(8) unsigned char info[0xD8]{};
+            const std::uint32_t fields[]{sizeof info, static_cast<unsigned>(wav.size())};
+            std::memcpy(info, fields, sizeof fields);
+            constexpr unsigned mode = 0x10 | 0x100 | 0x800 | 0x80000;
+            if (fn<int (*)(void*, const void*, unsigned, void*, void**)>(create_sound)(
+                    core, wav.data(), mode, info, &sound) != 0) return false;
+        }
+        void* channel{};
+        if (fn<int (*)(void*, void*, void*, bool, void**)>(play_sound)(core, sound, nullptr, true, &channel) || !channel)
+            return false;
+        fn<int (*)(void*, const Vector*, const Vector*, const Vector*)>(channel_position)(channel, &pos, nullptr, nullptr);
+        fn<int (*)(void*, float, float)>(channel_range)(channel, 2.5f, 24.0f);
+        fn<int (*)(void*, float)>(channel_volume)(channel, 0.55f);
+        return fn<int (*)(void*, bool)>(channel_pause)(channel, false) == 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+int update_audio(void* studio) {
+    const auto result = original_update(studio);
+    std::array<Request, 2> requests{};
+    {
+        std::unique_lock lock(queue_mutex, std::try_to_lock);
+        if (!lock) return result;
+        requests.swap(queue);
+    }
+    const auto now = GetTickCount64();
+    for (const auto& next : requests) {
+        if (!next.time || now - next.time > 160) continue;
+        if (!play(studio, next.pos) && !audio_failed) {
+            audio_failed = true;
+            platform->log(owner, "Parking sensor sound could not play through FMOD.");
+        }
+    }
+    return result;
+}
+
+bool pose(Address state, Vector& position, Vector& forward) {
+    __try {
+        const auto dynamics = state - 0x3A0;
+        position = read<Vector>(dynamics, 0x10);
+        forward = read<Vector>(dynamics, 0x40);
+        const auto length = forward.dot(forward);
+        return std::isfinite(position.dot(position)) && length > 0.8f && length < 1.2f;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+struct Scan {
+    const void* car;
+    Vector position;
+    Vector forward;
+    std::array<float, 2> gap{max_range, max_range};
+};
+
+void scan_car(const void* car, int, void* user) {
+    auto& scan = *static_cast<Scan*>(user);
+    if (car == scan.car) return;
+    const auto state = read<Address>(reinterpret_cast<Address>(car), 0x4C08);
+    if (!state) return;
+    Vector position{}, forward{};
+    if (!pose(state, position, forward)) return;
+    const auto difference = position - scan.position;
+    const auto ahead = difference.dot(scan.forward);
+    const auto lateral = difference - scan.forward * ahead;
+    if (std::abs(ahead) < 0.2f || lateral.dot(lateral) > 1.55f * 1.55f) return;
+    const auto length_in_path = bumper * std::abs(scan.forward.dot(forward)) + 0.9f;
+    const auto gap = std::max(0.0f, std::abs(ahead) - bumper - length_in_path);
+    auto& closest = scan.gap[ahead < 0.0f ? 0 : 1];
+    closest = std::min(gap, closest);
+}
+
+} // namespace
+
+bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
+    platform = api;
+    owner = mod;
+    base = reinterpret_cast<Address>(game_base);
+    make_beep();
+    auto* hook = api->hook_function(mod, "Engine Control: parking sensor audio",
+        reinterpret_cast<void*>(base + studio_update), reinterpret_cast<void*>(&update_audio),
+        reinterpret_cast<void**>(&original_update));
+    available = hook && api->enable_hooks(mod, hook);
+    return available;
+}
+
+void observe(const CarSample* sample) {
+    if (!available) return;
+    const auto now = GetTickCount64();
+    if (sample && sample->car != local_car) {
+        last_reverse = 0;
+        due.fill(0);
+        local_car = sample->car;
+    }
+    const auto mode = settings::vehicle_option(settings::VehicleOption::parking_sensors);
+    if (!mode || !sample || std::abs(sample->speed) > 3.5f || now - last_probe < 65 ||
+        !native_ignition::in_local_free_roam(*sample)) return;
+    last_probe = now;
+    const auto state = reinterpret_cast<Address>(sample->state);
+    const auto gear = read<std::uint8_t>(state - 0x3A0, 0xE40);
+    if (gear == 0) last_reverse = now;
+    const bool rear = gear == 0;
+    const bool front = mode == 2 && last_reverse && now - last_reverse < 8000;
+    if (!rear && !front) return;
+
+    Scan scan{sample->car};
+    if (!pose(state, scan.position, scan.forward) ||
+        !visit_player_car_roster(reinterpret_cast<void*>(base), scan_car, &scan)) return;
+    std::lock_guard lock(queue_mutex);
+    for (unsigned end = 0; end < 2; ++end) {
+        if (!(end == 0 ? rear : front) || now < due[end] || scan.gap[end] >= max_range) continue;
+        const auto offset = end == 0 ? -bumper : bumper;
+        queue[end] = {scan.position + scan.forward * offset, now};
+        const auto gap = scan.gap[end];
+        due[end] = now + static_cast<std::uint64_t>(gap < 0.32f ? 120.0f : 170.0f + 240.0f * gap);
+    }
+}
+
+} // namespace engine_control::parking_sensors

@@ -6,6 +6,9 @@
 #include "native_ignition.hpp"
 #include "nitro_compat.hpp"
 #include "settings.hpp"
+#include "startup_audio.hpp"
+#include "vehicle_assists.hpp"
+#include "fh2mod_l10n.h"
 
 #include <array>
 #include <atomic>
@@ -26,6 +29,13 @@ constexpr std::uintptr_t transmission_offset = 0xE54;
 constexpr std::uintptr_t input_copy = 0x12ECA35;
 constexpr std::uintptr_t brake_output = 0x12ECEE5;
 constexpr std::uintptr_t processed_brake = 0x1534;
+constexpr std::uintptr_t steering_input = 0x12EC418;
+constexpr std::uintptr_t automatic_shift_request[]{0x12F0DB8, 0x12F1590};
+constexpr std::uintptr_t automatic_shift_gate = 0x12ECA67;
+constexpr std::uintptr_t drive_to_reverse_branch = 0x12ECB51;
+constexpr std::uintptr_t reverse_pedal_path = 0x12ECCDD;
+constexpr std::uintptr_t wiper_output = 0x300887;
+constexpr std::uintptr_t hazards_input = 0xF5CA58;
 constexpr std::uintptr_t brake_light_input = 0xF7EA69;
 constexpr std::uintptr_t dynamics_to_state = 0x3A0;
 constexpr std::uintptr_t vehicle_speed = 0xE28;
@@ -52,6 +62,32 @@ std::uint64_t last_context_check{};
 bool context_valid{};
 bool brake_held{};
 bool local_automatic{};
+bool assistance_context{};
+bool local_engine_running{};
+int local_model_year{};
+bool model_year_checked{};
+EmergencySignal emergency;
+EmergencyLights emergency_lights{};
+float service_brake{};
+std::uint64_t brake_sample{};
+float steering_position{};
+std::uint64_t last_steering{};
+bool launch_armed{};
+bool launch_notified{};
+float launch_rpm{};
+float launch_idle{};
+float launch_limit{};
+bool wiper_hook_installed{};
+bool local_has_wipers{};
+bool selector_available{};
+bool selector_active{};
+bool shift_up_held{};
+bool shift_down_held{};
+int selected_direction{1}; // 0 Reverse, 9 Neutral, 1 Drive
+float raw_accelerator{};
+float raw_brake{};
+Wipers wiper_mode{Wipers::automatic};
+std::uint64_t wiper_started{};
 bool reset_shortcut_after_brake{};
 unsigned previous_binding{};
 bool previous_shared_lb{};
@@ -84,12 +120,75 @@ thread_local BrakeCommand pending_brake;
 
 // Apply service brake after the gearbox has interpreted the driver's pedals.
 // Injecting a pedal press before that point can select reverse at a stop.
+bool selected_car(std::uintptr_t dynamics) {
+    return selector_active && local_automatic && dynamics + dynamics_to_state == local_state &&
+        GetTickCount64() - last_sample <= sample_timeout;
+}
+
+void request_selected_gear(FH2Context* context, void*) {
+    std::unique_lock lock(state_mutex, std::try_to_lock);
+    if (!lock || !selected_car(context->rbx)) return;
+    auto* dynamics = reinterpret_cast<std::uint8_t*>(context->rbx);
+    const auto target_gear = dynamics[current_gear + 1];
+    if (selected_direction == 1 && target_gear > 0 && target_gear < 9) return;
+    dynamics[0x1548] = static_cast<std::uint8_t>(selected_direction);
+}
+
+void block_automatic_reverse(FH2Context* context, void*) {
+    std::unique_lock lock(state_mutex, std::try_to_lock);
+    if (!lock || !selected_car(context->rbx)) return;
+    // The automatic reverse timer is about to advance. With neither its
+    // instant-shift flag nor elapsed time set, the native path keeps Drive.
+    context->rcx &= ~std::uint64_t{0xFF};
+    float elapsed;
+    std::memcpy(&elapsed, &context->xmm[10].u32[0], sizeof elapsed);
+    *reinterpret_cast<float*>(context->rbx + 0xE48) = -elapsed;
+}
+
+void keep_neutral(FH2Context* context, void*) {
+    std::unique_lock lock(state_mutex, std::try_to_lock);
+    if (!lock || !selected_car(context->rbx)) return;
+    const auto gear = *reinterpret_cast<const std::uint8_t*>(context->rbx + current_gear);
+    if (selected_direction == 9 || gear == 9) context->rflags |= 1u << 6;
+}
+
+void block_reverse_pedal_shift(FH2Context* context, void*) {
+    std::unique_lock lock(state_mutex, std::try_to_lock);
+    if (!lock || !selected_car(context->rbx)) return;
+    context->xmm[8].u32[0] = 0;
+    context->xmm[5].u32[0] = 0;
+}
+
+unsigned shift_buttons() {
+    const auto game = reinterpret_cast<std::uintptr_t>(base);
+    __try {
+        const auto all = *reinterpret_cast<const std::uintptr_t*>(game + 0x365D7C8);
+        const auto input = all ? *reinterpret_cast<void* const*>(all + 0xAB28) : nullptr;
+        if (!input) return 0;
+        const auto digital = reinterpret_cast<float (*)(void*, int, int)>(game + 0x106E3E0);
+        return (digital(input, 0, 4) > 0.5f ? 1u : 0u) |
+               (digital(input, 0, 5) > 0.5f ? 2u : 0u);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
 void brake_after_transmission(FH2Context* context, void*) {
     const auto command = pending_brake;
     pending_brake = {};
-    if (!command.dynamics || command.dynamics != context->rbx) return;
     auto& brake = *reinterpret_cast<float*>(context->rbx + processed_brake);
-    brake = std::max(brake, command.value);
+    if (command.dynamics && command.dynamics == context->rbx) brake = std::max(brake, command.value);
+    std::unique_lock lock(state_mutex, std::try_to_lock);
+    if (!lock || context->rbx + dynamics_to_state != local_state) return;
+    if (selected_car(context->rbx) && selected_direction != 1) {
+        auto* dynamics = reinterpret_cast<std::uint8_t*>(context->rbx);
+        auto& throttle = *reinterpret_cast<float*>(dynamics + 0x1530);
+        const bool valid_reverse = selected_direction == 0 && dynamics[current_gear] == 0;
+        throttle = selected_direction == 9 || valid_reverse ? raw_accelerator : 0.0f;
+        brake = std::max(brake, raw_brake);
+    }
+    service_brake = brake;
+    brake_sample = GetTickCount64();
 }
 
 template<typename T>
@@ -143,16 +242,57 @@ void observe_roster_car(const void* entity, int kind, void* user) {
     }
 }
 
-void add_adaptive_brake_light(FH2Context* context, void*) {
-    // The car is about to store the presentation brake signal calculated
-    // from the native pedal inputs. Keep any input the game already supplied.
+void brake_lights(FH2Context* context, void*) {
     std::unique_lock lock(state_mutex, std::try_to_lock);
-    if (!lock || context->rbx != reinterpret_cast<std::uintptr_t>(local_car) ||
-        !last_adaptive_brake || GetTickCount64() - last_adaptive_brake > 125) return;
+    if (!lock || context->rbx != reinterpret_cast<std::uintptr_t>(local_car)) return;
+    const auto now = GetTickCount64();
     float signal;
     std::memcpy(&signal, &context->xmm[7].u32[0], sizeof signal);
-    const auto lit = std::max(signal, adaptive_brake);
-    std::memcpy(&context->xmm[7].u32[0], &lit, sizeof lit);
+    if (last_adaptive_brake && now - last_adaptive_brake <= 125) signal = std::max(signal, adaptive_brake);
+    if (emergency_lights.flashing && now - last_sample <= sample_timeout) {
+        signal = (now / 105) % 2 == 0 ? 1.0f : 0.0f;
+    }
+    std::memcpy(&context->xmm[7].u32[0], &signal, sizeof signal);
+}
+
+void automatic_hazards(FH2Context* context, void*) {
+    std::unique_lock lock(state_mutex, std::try_to_lock);
+    if (!lock || !emergency_lights.hazards || context->rdi != reinterpret_cast<std::uintptr_t>(local_car) ||
+        GetTickCount64() - last_sample > sample_timeout) return;
+    // Merge with the renderer's native hazard input without owning the stalk.
+    context->rax |= 1;
+}
+
+void steering(FH2Context* context, void*) {
+    std::unique_lock lock(state_mutex, std::try_to_lock);
+    if (!lock || context->rdi + dynamics_to_state != local_state) return;
+    float input;
+    std::memcpy(&input, &context->xmm[10].u32[0], sizeof input);
+    if (!std::isfinite(input)) return;
+    const auto now = GetTickCount64();
+    const auto dt = static_cast<float>(std::min(now - last_steering, std::uint64_t{40})) * 0.001f;
+    last_steering = now;
+    if (!assistance_context || local_engine_running || now - last_sample > sample_timeout ||
+        !settings::vehicle_option(settings::VehicleOption::steering_memory)) {
+        steering_position = input;
+        return;
+    }
+    steering_position = unassisted_steering(steering_position, input, dt);
+    std::memcpy(&context->xmm[10].u32[0], &steering_position, sizeof steering_position);
+}
+
+void wiper_position(FH2Context* context, void*) {
+    std::unique_lock lock(state_mutex, std::try_to_lock);
+    if (!lock || !local_has_wipers || context->rdi != reinterpret_cast<std::uintptr_t>(local_car) ||
+        wiper_mode == Wipers::automatic || GetTickCount64() - last_sample > sample_timeout) return;
+    float phase{};
+    if (wiper_mode != Wipers::off) {
+        const auto period = wiper_mode == Wipers::low ? 1600u : 900u;
+        const auto fraction = static_cast<float>((GetTickCount64() - wiper_started) % period) / period;
+        // The native graph encodes the two halves of the sweep in separate bands.
+        phase = fraction < 0.5f ? 0.5f - fraction : 1.5f - fraction;
+    }
+    std::memcpy(&context->xmm[7].u32[0], &phase, sizeof phase);
 }
 
 void reset_following() {
@@ -293,20 +433,32 @@ void input(FH2Context* context, void*) {
     float brake;
     std::memcpy(&brake, &context->xmm[0].u32[1], sizeof brake);
     brake_held = !std::isfinite(brake) || brake > brake_cancel;
+    local_automatic = read<int>(context->rcx, transmission_offset) == 0;
+    float accelerator;
+    std::memcpy(&accelerator, &context->xmm[0].u32[0], sizeof accelerator);
+    raw_accelerator = std::isfinite(accelerator) ? accelerator : 0.0f;
+    raw_brake = std::isfinite(brake) ? brake : 0.0f;
+    const auto gear = read<std::uint8_t>(context->rcx, current_gear);
+    const auto speed = read<float>(state, vehicle_speed);
+
+    const bool launch_active = assistance_context && local_engine_running && local_automatic &&
+        now - last_sample <= sample_timeout && gear == 1 && std::abs(speed) < 0.45f &&
+        (!selector_active || selected_direction == 1) && launch_idle > 0.0f && brake >= 0.60f && accelerator >= 0.70f &&
+        settings::vehicle_option(settings::VehicleOption::launch_control);
+    launch_armed = launch_active;
+    if (launch_active) {
+        const auto target = launch_target(launch_idle, launch_limit);
+        const auto throttle = target > 0.0f ? std::clamp((target - launch_rpm) / 650.0f, 0.0f, accelerator) : accelerator;
+        std::memcpy(&context->xmm[0].u32[0], &throttle, sizeof throttle);
+    }
     if (brake_held) {
         reset_shortcut_after_brake = true;
         cancel();
         return;
     }
-    local_automatic = read<int>(context->rcx, transmission_offset) == 0;
     if (!cruise.target()) return;
-
-    float accelerator;
-    std::memcpy(&accelerator, &context->xmm[0].u32[0], sizeof accelerator);
-    const auto gear = *reinterpret_cast<const std::uint8_t*>(context->rcx + current_gear);
-    const auto speed = *reinterpret_cast<const float*>(state + vehicle_speed);
     if (!std::isfinite(accelerator) || !std::isfinite(speed) ||
-        gear == 0 || gear >= 9 || (!adaptive_enabled.load() && speed < CruiseControl::minimum_speed) ||
+        gear == 0 || gear >= 9 || (selector_active && selected_direction != 1) || (!adaptive_enabled.load() && speed < CruiseControl::minimum_speed) ||
         !context_valid || now - last_sample > sample_timeout || platform->playing_online()) {
         cancel();
         return;
@@ -374,8 +526,44 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
     auto* light_site = static_cast<std::uint8_t*>(game_base) + brake_light_input;
     if (traffic_available && std::memcmp(light_site, light_signature, sizeof light_signature) == 0) {
         auto* light_hook = api->hook_instruction(mod, "Engine Control: adaptive brake lamps",
-                                                 light_site, add_adaptive_brake_light, nullptr);
+                                                 light_site, brake_lights, nullptr);
         if (light_hook) api->enable_hooks(mod, light_hook);
+    }
+    constexpr std::uint8_t steer_signature[]{0x4C, 0x89, 0xB7, 0xD8, 0x03, 0, 0};
+    constexpr std::uint8_t hazards_signature[]{0x84, 0xC0, 0x74, 0x06, 0xC5, 0xF8, 0x28, 0xC2};
+    for (const auto& assist : {std::pair{steering_input, steering}, std::pair{hazards_input, automatic_hazards}}) {
+        auto* site = static_cast<std::uint8_t*>(game_base) + assist.first;
+        const bool steer = assist.first == steering_input;
+        if (std::memcmp(site, steer ? steer_signature : hazards_signature,
+                        steer ? sizeof steer_signature : sizeof hazards_signature) != 0) continue;
+        auto* h = api->hook_instruction(mod, steer ? "Engine Control: steering memory" :
+            "Engine Control: emergency hazards", site, assist.second, nullptr);
+        if (h) api->enable_hooks(mod, h);
+    }
+    constexpr std::uint8_t wiper_signature[]{0xC5, 0xFA, 0x11, 0xBF, 0xD4, 0x50, 0, 0};
+    auto* wiper_site = static_cast<std::uint8_t*>(game_base) + wiper_output;
+    if (std::memcmp(wiper_site, wiper_signature, sizeof wiper_signature) == 0) {
+        auto* hook = api->hook_instruction(mod, "Engine Control: wiper animation", wiper_site, wiper_position, nullptr);
+        wiper_hook_installed = hook && api->enable_hooks(mod, hook);
+    }
+    constexpr std::uint8_t gear_signature[]{0x0F, 0xB6, 0x8B, 0x48, 0x15, 0, 0};
+    constexpr std::uint8_t reverse_signature[]{0xC5, 0xAA, 0x58, 0x83, 0x48, 0x0E, 0, 0};
+    constexpr std::uint8_t neutral_gate_signature[]{0x0F, 0x84, 0x86, 0x03, 0, 0};
+    constexpr std::uint8_t reverse_pedal_signature[]{0xC5, 0x78, 0x2F, 0xC7, 0x76, 0x37};
+    struct SelectorHook { std::uintptr_t site; const std::uint8_t* bytes; std::size_t size; FH2InstructionFn callback; };
+    const SelectorHook selector_hooks[]{
+        {automatic_shift_request[0], gear_signature, sizeof gear_signature, request_selected_gear},
+        {automatic_shift_request[1], gear_signature, sizeof gear_signature, request_selected_gear},
+        {automatic_shift_gate, neutral_gate_signature, sizeof neutral_gate_signature, keep_neutral},
+        {drive_to_reverse_branch, reverse_signature, sizeof reverse_signature, block_automatic_reverse},
+        {reverse_pedal_path, reverse_pedal_signature, sizeof reverse_pedal_signature, block_reverse_pedal_shift},
+    };
+    selector_available = true;
+    for (const auto& entry : selector_hooks) {
+        auto* site = static_cast<std::uint8_t*>(game_base) + entry.site;
+        if (std::memcmp(site, entry.bytes, entry.size) != 0) { selector_available = false; break; }
+        auto* h = api->hook_instruction(mod, "Engine Control: automatic direction selector", site, entry.callback, nullptr);
+        if (!h || !api->enable_hooks(mod, h)) { selector_available = false; break; }
     }
     enabled.store(true);
     return true;
@@ -390,6 +578,13 @@ void observe(const CarSample* sample, const void* hud) {
     const auto state = sample ? reinterpret_cast<std::uintptr_t>(sample->state) : 0;
     const bool running = sample && native_ignition::engine_running(*sample);
     bool check_context;
+    bool notify_launch = false;
+    const bool assists = settings::vehicle_option(settings::VehicleOption::emergency_signal) ||
+        settings::vehicle_option(settings::VehicleOption::steering_memory) ||
+        settings::vehicle_option(settings::VehicleOption::launch_control) ||
+        settings::vehicle_option(settings::VehicleOption::manual_reverse) ||
+        settings::vehicle_option(settings::VehicleOption::neutral);
+    const bool capable = assists && sample && native_ignition::in_local_free_roam(*sample);
     bool reset_shortcut = !running;
     {
         std::lock_guard lock(state_mutex);
@@ -399,20 +594,98 @@ void observe(const CarSample* sample, const void* hud) {
             reset_shortcut = true;
             brake_held = false;
             local_automatic = false;
+            local_model_year = 0;
+            model_year_checked = false;
+            emergency = {};
+            emergency_lights = {};
+            service_brake = 0.0f;
+            brake_sample = 0;
+            steering_position = 0.0f;
+            last_steering = 0;
+            launch_armed = false;
+            launch_idle = 0.0f;
+            launch_notified = false;
+            wiper_mode = Wipers::automatic;
+            local_has_wipers = false;
+            selector_active = false;
+            shift_up_held = false;
+            shift_down_held = false;
             traffic.fill({});
         }
         reset_shortcut = reset_shortcut || brake_held || reset_shortcut_after_brake;
         reset_shortcut_after_brake = false;
         local_state = state;
         local_car = sample ? sample->car : nullptr;
+        local_has_wipers = wiper_hook_installed && sample && !platform->playing_online() &&
+            read<std::uint8_t>(reinterpret_cast<std::uintptr_t>(sample->car), 0x51A0) != 0;
         last_sample = now;
+        assistance_context = capable;
+        local_engine_running = running;
+        const auto manual_reverse = settings::vehicle_option(settings::VehicleOption::manual_reverse);
+        const auto neutral = settings::vehicle_option(settings::VehicleOption::neutral);
+        const auto use_selector = selector_available && capable && local_automatic && (manual_reverse || neutral);
+        if (use_selector) {
+            const auto dynamics = state - dynamics_to_state;
+            const auto gear = read<std::uint8_t>(dynamics, current_gear);
+            const auto actual = gear == 0 ? 0 : gear == 9 ? 9 : 1;
+            const auto held = shift_buttons();
+            const auto up = (held & 1u) != 0;
+            const auto down = (held & 2u) != 0;
+            const auto previous = selector_active ? selected_direction : actual;
+            selected_direction = previous;
+            if (std::abs(sample->speed) < 0.6f && up != down) {
+                if (up && !shift_up_held && previous != 1)
+                    selected_direction = previous == 0 && neutral ? 9 : 1;
+                if (down && !shift_down_held && previous != 0)
+                    selected_direction = previous == 1 && neutral ? 9 : 0;
+                if (selected_direction != previous) cancel();
+            }
+            shift_up_held = up;
+            shift_down_held = down;
+            selector_active = manual_reverse || selected_direction == 9 || selected_direction != actual;
+        } else {
+            selector_active = false;
+            shift_up_held = false;
+            shift_down_held = false;
+        }
         if (!running) cancel();
+        if (sample && capable) {
+            const auto cutoff = settings::emergency_cutoff_year();
+            const auto signal_enabled = settings::vehicle_option(settings::VehicleOption::emergency_signal);
+            if (signal_enabled && cutoff && !model_year_checked) {
+                local_model_year = startup_audio::model_year(*sample);
+                model_year_checked = true;
+            }
+            const auto eligible = signal_enabled && (!cutoff || local_model_year > static_cast<int>(cutoff));
+            const auto applied_brake = now - brake_sample <= 125 ? service_brake : sample->brake;
+            emergency_lights = emergency.update(now, sample->speed, applied_brake, eligible,
+                settings::vehicle_option(settings::VehicleOption::emergency_hazards) != 0);
+            launch_rpm = sample->rpm;
+            launch_limit = std::min(sample->limiter, sample->redline);
+            if (!launch_idle && running) launch_idle = 850.0f;
+        } else {
+            emergency = {};
+            emergency_lights = {};
+        }
+        notify_launch = launch_armed && !launch_notified;
+        launch_notified = launch_armed;
         if (running && adaptive_enabled.load() && now - last_roster >= 50) {
             last_roster = now;
             visit_player_car_roster(base, observe_roster_car, &now);
         }
         check_context = running && cruise.target() && now - last_context_check >= 100;
     }
+    if (notify_launch && settings::vehicle_option(settings::VehicleOption::launch_notification) &&
+        FH2_L10N_HAS(platform, show_toast)) {
+        FH2Toast toast{};
+        toast.size = sizeof toast;
+        toast.key = "launch_armed";
+        toast.title = fh2_tr(platform, owner, nullptr, "Launch Control");
+        toast.subtitle = fh2_tr(platform, owner, nullptr, "Release the brake to launch");
+        toast.expire_s = 2;
+        platform->show_toast(owner, &toast);
+    }
+
     if (check_context) {
         const auto valid = native_ignition::driving_with_engine(*sample);
         std::lock_guard lock(state_mutex);
@@ -467,6 +740,23 @@ void observe(const CarSample* sample, const void* hud) {
     case CruisePress::none:
         break;
     }
+}
+
+bool wipers_available() {
+    std::lock_guard lock(state_mutex);
+    return local_has_wipers;
+}
+
+Wipers wipers() {
+    std::lock_guard lock(state_mutex);
+    return wiper_mode;
+}
+
+void cycle_wipers() {
+    std::lock_guard lock(state_mutex);
+    if (!local_has_wipers) return;
+    wiper_mode = static_cast<Wipers>((static_cast<unsigned>(wiper_mode) + 1) % 4);
+    wiper_started = GetTickCount64();
 }
 
 bool adaptive_available() { return traffic_available && !platform->playing_online(); }

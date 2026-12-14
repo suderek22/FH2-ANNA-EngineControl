@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(FH2ANNAEngineControl VERSION 0.6.3 LANGUAGES CXX)
+project(FH2ANNAEngineControl VERSION 0.7.0 LANGUAGES CXX)
 
 include(CTest)
 add_library(engine_control_policy INTERFACE)
@@ -76,7 +76,7 @@ if(BUILD_FH2_ADDON)
     endif()
     configure_file(src/version.rc.in version.rc @ONLY)
     set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/version.rc" APPEND PROPERTY OBJECT_DEPENDS "${starter_inputs}")
-    add_library(FH2ANNAEngineControl MODULE src/mod.cpp src/car_probe.cpp src/cruise_hud.cpp src/native_cruise.cpp src/native_ignition.cpp src/native_shift.cpp src/nitro_compat.cpp src/nitro_hud.cpp src/settings.cpp src/startup_audio.cpp "${fh2_anna_SOURCE_DIR}/platform/src/strings.cpp" "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+    add_library(FH2ANNAEngineControl MODULE src/mod.cpp src/car_probe.cpp src/cruise_hud.cpp src/native_cruise.cpp src/native_radio.cpp src/parking_sensors.cpp src/native_ignition.cpp src/native_shift.cpp src/nitro_compat.cpp src/nitro_hud.cpp src/settings.cpp src/startup_audio.cpp "${fh2_anna_SOURCE_DIR}/platform/src/strings.cpp" "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
     target_include_directories(FH2ANNAEngineControl PRIVATE
         "${fh2_anna_SOURCE_DIR}/include" "${fh2_anna_SOURCE_DIR}/platform/include" "${fh2_anna_SOURCE_DIR}/platform/src")
     target_compile_definitions(FH2ANNAEngineControl PRIVATE ENGINE_CONTROL_VERSION="${PROJECT_VERSION}")
