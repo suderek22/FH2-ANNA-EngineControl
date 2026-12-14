@@ -80,6 +80,30 @@ bool supports_car_probe(const void* game_base) {
     }
 }
 
+bool visit_player_car_roster(const void* game_base, void (*visit)(const void*, int, void*), void* user) {
+    // The local player's stock car lookup walks this same roster. It includes
+    // pooled traffic and Drivatar cars as well as the player-controlled car.
+    const auto base = static_cast<Bytes>(game_base);
+    __try {
+        const auto manager = read<void*>(base, player_manager);
+        if (!manager) return false;
+        const auto address = reinterpret_cast<std::uintptr_t>(base) + local_player;
+        const auto player = static_cast<Bytes>(reinterpret_cast<LocalPlayer>(address)(manager, 0));
+        if (!player) return false;
+        const auto start = read<std::uintptr_t>(player, 0x458);
+        const auto end = read<std::uintptr_t>(player, 0x460);
+        if (!start || end < start || (end - start) % sizeof(Bytes) ||
+            end - start > 256 * sizeof(Bytes)) return false;
+        for (auto entry = start; entry < end; entry += sizeof(Bytes)) {
+            const auto car = read<Bytes>(reinterpret_cast<Bytes>(entry), 0);
+            if (car) visit(car, read<int>(car, 0x4D08), user);
+        }
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 bool sample_local_car(const void* game_base, CarSample& sample) {
     const auto base = static_cast<Bytes>(game_base);
     bool sampled = false;

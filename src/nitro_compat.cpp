@@ -149,8 +149,8 @@ bool hook_import(HMODULE module) {
 void install(const FH2ModApi* api, FH2Mod* mod) {
     const auto* version = api->mod_version("NitroSystem");
     if (!version) return;
-    if (std::strcmp(version, "2.0.2") != 0) {
-        api->log(mod, "NitroSystem shared LB compatibility unavailable: only NitroSystem 2.0.2 is supported.");
+    if (std::strcmp(version, "2.0.2") != 0 && std::strcmp(version, "2.0.3") != 0) {
+        api->log(mod, "NitroSystem shared LB compatibility unavailable: supported versions are 2.0.2 and 2.0.3.");
         return;
     }
     platform = api;

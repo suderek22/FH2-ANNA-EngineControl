@@ -3,8 +3,10 @@
 #include "cruise_hud.hpp"
 #include "engine_braking_hold.hpp"
 #include "fh2mod.h"
+#include "fh2mod_l10n.h"
 #include "fh2anna.h"
 #include "game_interface.hpp"
+#include "menu_strings.hpp"
 #include "native_cruise.hpp"
 #include "nitro_compat.hpp"
 #include "native_ignition.hpp"
@@ -15,6 +17,8 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstring>
+#include <string>
 #include <windows.h>
 
 namespace {
@@ -33,6 +37,33 @@ const void* auto_car;
 const void* auto_state;
 std::uint64_t last_auto_sample;
 
+constexpr char mod_description[] = "ANNA ignition, automatic shift modes, and cruise control.";
+
+const char* tr(const char* english) {
+    return fh2_tr(platform, mod, nullptr, english);
+}
+
+void register_translations() {
+    if (!FH2_L10N_HAS(platform, add_translation)) return;
+    constexpr const char* languages[]{"en", "de", "fr", "es-ES", "it", "pt-BR", "nl", "pl", "ru",
+                                      "cs", "hu", "ja", "ko", "zh-Hant"};
+    static_assert(ARRAYSIZE(languages) == ARRAYSIZE(menu_strings[0]));
+    for (unsigned index = 1; index < ARRAYSIZE(languages); ++index) {
+        std::string catalogue;
+        for (const auto& text : menu_strings) {
+            if (std::strcmp(text[0], mod_description) == 0) catalogue += "msgctxt \"mod.description\"\n";
+            catalogue += "msgid \"";
+            catalogue += text[0];
+            catalogue += "\"\nmsgstr \"";
+            catalogue += text[index];
+            catalogue += "\"\n\n";
+        }
+        platform->add_translation(mod, languages[index], catalogue.data(), catalogue.size());
+        if (std::strcmp(languages[index], "es-ES") == 0)
+            platform->add_translation(mod, "es-MX", catalogue.data(), catalogue.size());
+    }
+}
+
 Mode effective_mode() {
     if (engine_control::settings::engine_braking_plus() && GetTickCount64() < braking_until.load()) {
         return Mode::sport;
@@ -45,14 +76,13 @@ struct ModeRow {
     Mode mode;
     const char* key;
     const char* label;
-    const char* selected;
 };
 
 ModeRow modes[] = {
-    {Mode::eco, "enginecontrol.eco", "Eco", "Eco (selected)"},
-    {Mode::normal, "enginecontrol.normal", "Normal", "Normal (selected)"},
-    {Mode::sport, "enginecontrol.sport", "Sport", "Sport (selected)"},
-    {Mode::automatic, "enginecontrol.auto", "Auto", "Auto (selected)"},
+    {Mode::eco, "enginecontrol.eco", "Eco"},
+    {Mode::normal, "enginecontrol.normal", "Normal"},
+    {Mode::sport, "enginecontrol.sport", "Sport"},
+    {Mode::automatic, "enginecontrol.auto", "Auto"},
 };
 
 void adjust(EngineControlTransmission transmission, float idle, float redline,
@@ -79,7 +109,7 @@ bool can_toggle(EngineControlIgnition state) {
 }
 
 const char* engine_label(void*, const char*) {
-    return ignition() == ignition_on ? "Engine On" : "Engine Off";
+    return tr(ignition() == ignition_on ? "Engine On" : "Engine Off");
 }
 
 int engine_shown(void*, const char*) {
@@ -102,8 +132,8 @@ EngineControlTransmission transmission() {
 
 const char* drive_label(void*, const char*) {
     const auto current = transmission();
-    if (current == transmission_unavailable) return "Drive Mode unavailable";
-    return current == transmission_automatic ? "Drive Mode" : "Drive Mode (Automatic only)";
+    if (current == transmission_unavailable) return tr("Drive Mode unavailable");
+    return tr(current == transmission_automatic ? "Drive Mode" : "Drive Mode (Automatic only)");
 }
 
 int modes_shown(void*, const char*) {
@@ -112,7 +142,10 @@ int modes_shown(void*, const char*) {
 
 const char* mode_label(void* user, const char*) {
     const auto& row = *static_cast<const ModeRow*>(user);
-    return drive_mode.load() == row.mode ? row.selected : row.label;
+    if (drive_mode.load() != row.mode) return tr(row.label);
+    static thread_local std::string selected;
+    selected = fh2_fill(tr("{mode} (selected)"), {{"mode", tr(row.label)}});
+    return selected.c_str();
 }
 
 void select_mode(void* user, const char*) {
@@ -169,7 +202,7 @@ void observe_engine_braking(const engine_control::CarSample* sample) {
 }
 
 const char* engine_braking_label(void*, const char*) {
-    return engine_control::settings::engine_braking_plus() ? "Engine Braking+ On" : "Engine Braking+ Off";
+    return tr(engine_control::settings::engine_braking_plus() ? "Engine Braking+ On" : "Engine Braking+ Off");
 }
 
 void toggle_engine_braking(void*, const char*) {
@@ -199,7 +232,7 @@ void observe_driving(FH2Context* context, void*) {
 }
 
 const char* cruise_label(void*, const char*) {
-    return engine_control::native_cruise::active() ? "Cruise On" : "Cruise Off";
+    return tr(engine_control::native_cruise::active() ? "Cruise On" : "Cruise Off");
 }
 
 const char* cruise_speed_label(void* direction, const char*) {
@@ -218,11 +251,15 @@ void add_entry(const FH2AnnaApi& anna, const char* key, const char* parent, cons
     entry.size = sizeof entry;
     entry.key = key;
     entry.parent = parent;
-    entry.label = label;
+    entry.label = tr(label);
     entry.on_choose = choose;
     entry.label_now = label_now;
     entry.shown = shown;
     entry.user = user;
+    if (!label_now && !user) {
+        entry.user = const_cast<char*>(label);
+        entry.label_now = [](void* text, const char*) { return tr(static_cast<const char*>(text)); };
+    }
     entry.stays_open = 1;
     if (!anna.add_entry(&entry)) platform->log(mod, key);
 }
@@ -281,6 +318,12 @@ DWORD WINAPI register_menu(void*) {
               });
     add_entry(*anna, "enginecontrol.cruise.toggle", "enginecontrol.cruise", "Cruise Off",
               [](void*, const char*) { engine_control::native_cruise::toggle(); }, cruise_label);
+    add_entry(*anna, "enginecontrol.cruise.adaptive", "enginecontrol.cruise", "Adaptive Cruise Off",
+              [](void*, const char*) { engine_control::native_cruise::toggle_adaptive(); },
+              [](void*, const char*) -> const char* {
+                  if (!engine_control::native_cruise::adaptive_available()) return tr("Adaptive Cruise Unavailable");
+                  return tr(engine_control::native_cruise::adaptive() ? "Adaptive Cruise On" : "Adaptive Cruise Off");
+              });
     add_entry(*anna, "enginecontrol.cruise.restore", "enginecontrol.cruise", "Restore last speed",
               [](void*, const char*) { engine_control::native_cruise::resume(); },
               nullptr, [](void*, const char*) -> int { return engine_control::native_cruise::can_resume(); });
@@ -315,8 +358,8 @@ void register_starter_slider() {
     FH2Setting slider{};
     slider.size = sizeof slider;
     slider.key = "StarterVolume";
-    slider.label = "Starter volume";
-    slider.description = "Volume of the recorded engine starter, from 0 to 100 percent.";
+    slider.label = tr("Starter volume");
+    slider.description = tr("Volume of the recorded engine starter, from 0 to 100 percent.");
     slider.kind = FH2_SETTING_SLIDER;
     slider.min = 0.0f;
     slider.max = 1.0f;
@@ -328,15 +371,15 @@ void register_starter_slider() {
 }
 
 void register_cruise_settings() {
-    static const char* const steps[]{"2 km/h or 1 mph", "5 km/h or 3 mph", "10 km/h or 5 mph"};
-    static const char* const shortcuts[]{"Off", "LS - Left Stick", "RS - Right Stick", "LB", "Back"};
+    static const char* const steps[]{"2 km/h / 1 mph", "5 km/h / 3 mph", "10 km/h / 5 mph"};
+    const char* const shortcuts[]{tr("Off"), tr("LS - Left Stick"), tr("RS - Right Stick"), "LB", tr("Back")};
 
     FH2Setting option{};
     option.size = sizeof option;
     option.kind = FH2_SETTING_CHOICE;
     option.key = "CruiseSpeedStep";
-    option.label = "Cruise speed step";
-    option.description = "Speed change per press in the selected unit system.";
+    option.label = tr("Cruise speed step");
+    option.description = tr("Speed change per press in the selected unit system.");
     option.choices = steps;
     option.choice_count = 3;
     option.value = static_cast<int>(engine_control::settings::cruise_step());
@@ -347,8 +390,8 @@ void register_cruise_settings() {
     };
     platform->add_setting(mod, &option);
     option.key = "CruiseShortcut";
-    option.label = "Cruise shortcut";
-    option.description = "Press once to resume, engage, or cancel. Press twice to set current speed.";
+    option.label = tr("Cruise shortcut");
+    option.description = tr("Press once to resume, engage, or cancel. Press twice to set current speed.");
     option.choices = shortcuts;
     option.choice_count = 5;
     option.value = static_cast<int>(engine_control::settings::cruise_shortcut());
@@ -359,11 +402,27 @@ void register_cruise_settings() {
     };
     platform->add_setting(mod, &option);
 
+    static const char* const distances[]{"10 m / 33 ft", "20 m / 66 ft", "30 m / 98 ft"};
+    static constexpr unsigned meters[]{10, 20, 30};
+    option.key = "FollowingDistance";
+    option.label = tr("Adaptive cruise following distance");
+    option.description = tr("Choose the gap to the vehicle ahead when adaptive cruise is active.");
+    option.choices = distances;
+    option.choice_count = 3;
+    const auto distance = engine_control::settings::following_distance();
+    option.value = distance == 10 ? 0 : distance == 30 ? 2 : 1;
+    option.on_change = [](void*, const char*, int value) {
+        if (value >= 0 && value < 3 && !engine_control::settings::set_following_distance(meters[value])) {
+            platform->log(mod, "Could not save adaptive cruise following distance.");
+        }
+    };
+    platform->add_setting(mod, &option);
+
     FH2Setting indicator{};
     indicator.size = sizeof indicator;
     indicator.key = "CruiseHud";
-    indicator.label = "Cruise HUD indicator";
-    indicator.description = "Show the cruise icon and set speed beside the speedometer.";
+    indicator.label = tr("Cruise HUD indicator");
+    indicator.description = tr("Show the cruise icon and set speed beside the speedometer.");
     indicator.kind = FH2_SETTING_ON_OFF;
     indicator.value = engine_control::settings::show_cruise_hud();
     indicator.on_change = [](void*, const char*, int value) {
@@ -378,13 +437,23 @@ void register_shift_settings() {
     FH2Setting option{};
     option.size = sizeof option;
     option.key = "SkipDownshifts";
-    option.label = "Skip gears on downshift";
-    option.description = "Let the automatic gearbox go straight to a lower gear when it would downshift again.";
+    option.label = tr("Skip gears on downshift");
+    option.description = tr("Let the automatic gearbox go straight to a lower gear when it would downshift again.");
     option.kind = FH2_SETTING_ON_OFF;
     option.value = engine_control::settings::allow_skip_downshifts();
     option.on_change = [](void*, const char*, int value) {
         if (!engine_control::settings::set_allow_skip_downshifts(value != 0)) {
             platform->log(mod, "Could not save SkipDownshifts.");
+        }
+    };
+    platform->add_setting(mod, &option);
+    option.key = "SkipUpshifts";
+    option.label = tr("Skip gears on upshift");
+    option.description = tr("Let the automatic gearbox go straight to a higher gear when it would upshift again.");
+    option.value = engine_control::settings::allow_skip_upshifts();
+    option.on_change = [](void*, const char*, int value) {
+        if (!engine_control::settings::set_allow_skip_upshifts(value != 0)) {
+            platform->log(mod, "Could not save SkipUpshifts.");
         }
     };
     platform->add_setting(mod, &option);
@@ -395,8 +464,8 @@ void register_ignition_and_braking_settings() {
     option.size = sizeof option;
     option.kind = FH2_SETTING_ON_OFF;
     option.key = "SyncHeadlights";
-    option.label = "Headlights follow ignition";
-    option.description = "Switch off headlights that were lit when you stopped the engine and bring them back on restarting.";
+    option.label = tr("Headlights follow ignition");
+    option.description = tr("Switch off headlights that were lit when you stopped the engine and bring them back on restarting.");
     option.value = engine_control::settings::sync_headlights();
     option.on_change = [](void*, const char*, int value) {
         if (!engine_control::settings::set_sync_headlights(value != 0)) {
@@ -405,8 +474,8 @@ void register_ignition_and_braking_settings() {
     };
     platform->add_setting(mod, &option);
     option.key = "EngineBrakingPlus";
-    option.label = "Engine Braking+";
-    option.description = "Use Sport shift points while braking in automatic, then return to the selected mode.";
+    option.label = tr("Engine Braking+");
+    option.description = tr("Use Sport shift points while braking in automatic, then return to the selected mode.");
     option.value = engine_control::settings::engine_braking_plus();
     option.on_change = [](void*, const char*, int value) {
         if (!engine_control::settings::set_engine_braking_plus(value != 0)) {
@@ -429,12 +498,13 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     info.github_repo = "suderek22/FH2-ANNA-EngineControl";
     info.platform_version = "2.9.3";
     info.check_updates = 1;
-    info.description = "ANNA ignition and automatic shift modes for offline driving.";
-    info.offline_only = 1;
+    info.description = mod_description;
+    info.offline_only = 0;
 
     mod = api->register_mod(&info);
     if (!mod) return 0;
     platform = api;
+    register_translations();
     engine_control::settings::load();
     drive_mode.store(engine_control::settings::saved_drive_mode());
     register_starter_slider();

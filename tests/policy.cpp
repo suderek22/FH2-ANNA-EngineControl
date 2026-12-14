@@ -1,3 +1,4 @@
+#include "adaptive_cruise.hpp"
 #include "auto_drive_mode.hpp"
 #include "cruise_control.hpp"
 #include "engine_braking_hold.hpp"
@@ -130,5 +131,39 @@ int main() {
         hold.update(false, 2520, 0) != 2520) return 18;
     hold.reset();
     if (hold.update(false, 2530, 2000) != 0) return 19;
+    if (skip_upshift(2, 5, 270, 750, 1.0f, read_gear) != 3 ||
+        skip_upshift(2, 5, 270, 500, 1.0f, read_gear) != 2 ||
+        skip_upshift(2, 5, 75, 750, 0.5f, read_gear) != 2 ||
+        skip_upshift(2, 5, 310, 750, 0.75f, read_gear) != 4 ||
+        skip_upshift(2, 3, 310, 750, 0.75f, read_gear) != 2) return 20;
+
+    const CruisePose ego{{0, 0, 0}, {0, 0, 1}, 25};
+    const auto ahead = lead_in_path(ego, {{0, 0, 54.5f}, {0, 0, 1}, 18});
+    if (!ahead || ahead->gap != 50 || ahead->speed != 18 ||
+        lead_in_path(ego, {{3.5f, 0, 54.5f}, {0, 0, 1}, 18}) ||
+        lead_in_path(ego, {{0, 0, -54.5f}, {0, 0, 1}, 18}) ||
+        lead_in_path(ego, {{0, 0, 54.5f}, {0, 0, -1}, 18})) return 21;
+    const CruisePose at_boundary{{1.7f, 0, 54.5f}, {0, 0, 1}, 18};
+    if (lead_in_path(ego, at_boundary) || !lead_in_path(ego, at_boundary, true)) return 23;
+    const auto matching = adaptive_demand(30, 25, 50, *ahead);
+    const auto stopped = adaptive_demand(30, 0, 20, {2, 0});
+    const auto moving_again = adaptive_demand(30, 0, 50, {52, 3});
+    if (matching.speed != 18 || matching.brake <= 0 ||
+        stopped.speed != 0 || stopped.brake <= 0 ||
+        moving_again.speed <= 0 || moving_again.brake != 0 ||
+        adaptive_demand(30, 30, 20, {80, 45}).speed != 30) return 22;
+    if (adaptive_demand(30, 8, 20, {2.5f, 3}).brake != 1.0f) return 24;
+    if (adaptive_demand(30, 25, 20, {48, 17}).brake != 0.0f ||
+        adaptive_demand(30, 25, 20, {25, 17}).brake <= 0.0f ||
+        adaptive_demand(30, 25, 20, {25, 17}).urgent) return 25;
+    const auto normal_brake = ramp_adaptive_brake(0.0f, {20.0f, 0.5f}, 0.05f);
+    const auto cut_in = ramp_adaptive_brake(0.0f, {0.0f, 1.0f, true}, 0.05f);
+    if (normal_brake <= 0.0f || normal_brake > 0.03f ||
+        cut_in <= normal_brake || ramp_adaptive_brake(normal_brake, {20.0f, 0.0f}, 0.05f) != 0.0f) return 26;
+    for (const float configured : {10.0f, 20.0f, 30.0f}) {
+        if (approach_gap(configured, 0, 0) != 2.0f ||
+            approach_gap(configured, 30.0f / 3.6f, 0) != configured ||
+            approach_gap(configured, 15.0f / 3.6f, 0) != (configured + 2.0f) / 2.0f) return 27;
+    }
     return 0;
 }
