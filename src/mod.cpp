@@ -12,6 +12,7 @@
 #include "native_ignition.hpp"
 #include "native_shift.hpp"
 #include "policy.hpp"
+#include "parking_sensors.hpp"
 #include "startup_audio.hpp"
 #include "settings.hpp"
 
@@ -228,6 +229,7 @@ void observe_driving(FH2Context* context, void*) {
     observe_engine_braking(sampled ? &sample : nullptr);
     engine_control::native_ignition::observe_hud(sampled ? &sample : nullptr);
     engine_control::startup_audio::observe(sampled ? &sample : nullptr);
+    engine_control::parking_sensors::observe(sampled ? &sample : nullptr);
     engine_control::native_cruise::observe(sampled ? &sample : nullptr, reinterpret_cast<const void*>(context->rdi));
 }
 
@@ -296,6 +298,9 @@ DWORD WINAPI register_menu(void*) {
                     ? "Native ignition prototype available in offline free roam."
                     : "Native ignition prototype unavailable on this game build or hook configuration.");
             }
+            if (!engine_control::parking_sensors::install(platform, mod, base)) {
+                platform->log(mod, "Parking sensor audio unavailable.");
+            }
             const bool cruise_installed = engine_control::native_cruise::install(platform, mod, base);
             platform->log(mod, cruise_installed
                 ? "Native cruise control available in offline free roam."
@@ -312,6 +317,13 @@ DWORD WINAPI register_menu(void*) {
     }
     add_entry(*anna, "enginecontrol.ignition", "enginecontrol", "Engine Off",
               toggle_engine, engine_label, engine_shown);
+    add_entry(*anna, "enginecontrol.wipers", "enginecontrol", "Wipers Auto",
+              [](void*, const char*) { engine_control::native_cruise::cycle_wipers(); },
+              [](void*, const char*) {
+                  constexpr const char* labels[]{"Wipers Auto", "Wipers Off", "Wipers Low", "Wipers High"};
+                  return tr(labels[static_cast<unsigned>(engine_control::native_cruise::wipers())]);
+              },
+              [](void*, const char*) -> int { return engine_control::native_cruise::wipers_available(); });
     add_entry(*anna, "enginecontrol.cruise", "enginecontrol", "Cruise Control",
               nullptr, nullptr, [](void*, const char*) -> int {
                   return engine_control::native_cruise::available();
@@ -459,7 +471,7 @@ void register_shift_settings() {
     platform->add_setting(mod, &option);
 }
 
-void register_ignition_and_braking_settings() {
+void register_headlight_setting() {
     FH2Setting option{};
     option.size = sizeof option;
     option.kind = FH2_SETTING_ON_OFF;
@@ -473,6 +485,12 @@ void register_ignition_and_braking_settings() {
         }
     };
     platform->add_setting(mod, &option);
+}
+
+void register_engine_braking_setting() {
+    FH2Setting option{};
+    option.size = sizeof option;
+    option.kind = FH2_SETTING_ON_OFF;
     option.key = "EngineBrakingPlus";
     option.label = tr("Engine Braking+");
     option.description = tr("Use Sport shift points while braking in automatic, then return to the selected mode.");
@@ -484,6 +502,65 @@ void register_ignition_and_braking_settings() {
         if (!value) braking_until.store(0);
     };
     platform->add_setting(mod, &option);
+}
+
+enum class SettingsTopic { ignition, gearbox, braking, launch };
+
+void register_vehicle_settings(SettingsTopic topic) {
+    using engine_control::settings::VehicleOption;
+    struct Row {
+        SettingsTopic topic;
+        VehicleOption setting;
+        const char* key;
+        const char* label;
+        const char* description;
+    };
+    static Row rows[]{
+        {SettingsTopic::braking, VehicleOption::emergency_signal, "EmergencyStopSignal", "Emergency Stop Signal", "Flash the brake lights during emergency braking."},
+        {SettingsTopic::braking, VehicleOption::emergency_hazards, "EmergencyHazards", "Hazards after emergency stop", "Show hazards after an emergency stop."},
+        {SettingsTopic::gearbox, VehicleOption::manual_reverse, "ManualReverseInAutomatic", "Manual Reverse in Automatic", "Use shift buttons for Drive and Reverse in Automatic."},
+        {SettingsTopic::gearbox, VehicleOption::neutral, "NeutralGear", "Neutral gear", "Select Neutral between first gear and Reverse, or between Drive and Reverse in Automatic."},
+        {SettingsTopic::ignition, VehicleOption::radio_ignition, "RadioFollowsIgnition", "Radio follows ignition", "Turn the radio off with the engine and restore the station after restarting."},
+        {SettingsTopic::launch, VehicleOption::launch_control, "LaunchControl", "Launch Control", "Hold brake and throttle in first gear while stationary to prepare a launch."},
+        {SettingsTopic::launch, VehicleOption::launch_notification, "LaunchNotification", "Launch Control notification", "Show a game notification when Launch Control is ready."},
+        {SettingsTopic::ignition, VehicleOption::steering_memory, "SteeringMemory", "Steering Memory", "Keep the wheel angle with the engine off and reduce steering speed."},
+    };
+    for (auto& row : rows) {
+        if (row.topic != topic) continue;
+        FH2Setting option{};
+        option.size = sizeof option;
+        option.key = row.key;
+        option.label = tr(row.label);
+        option.description = tr(row.description);
+        option.kind = FH2_SETTING_ON_OFF;
+        option.value = engine_control::settings::vehicle_option(row.setting);
+        option.user = &row;
+        option.on_change = [](void* user, const char* key, int value) {
+            if (!engine_control::settings::set_vehicle_option(static_cast<Row*>(user)->setting, value))
+                platform->log(mod, key);
+        };
+        platform->add_setting(mod, &option);
+    }
+
+}
+
+void register_parking_setting() {
+    using engine_control::settings::VehicleOption;
+    const char* const choices[]{tr("Off"), tr("Rear"), tr("All")};
+    FH2Setting sensors{};
+    sensors.size = sizeof sensors;
+    sensors.kind = FH2_SETTING_CHOICE;
+    sensors.key = "ParkingSensors";
+    sensors.label = tr("Parking Sensors");
+    sensors.description = tr("Play a proximity warning while parking.");
+    sensors.choices = choices;
+    sensors.choice_count = ARRAYSIZE(choices);
+    sensors.value = engine_control::settings::vehicle_option(VehicleOption::parking_sensors);
+    sensors.on_change = [](void*, const char* key, int value) {
+        if (!engine_control::settings::set_vehicle_option(VehicleOption::parking_sensors, value))
+            platform->log(mod, key);
+    };
+    platform->add_setting(mod, &sensors);
 }
 
 } // namespace
@@ -508,9 +585,15 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     engine_control::settings::load();
     drive_mode.store(engine_control::settings::saved_drive_mode());
     register_starter_slider();
-    register_cruise_settings();
+    register_headlight_setting();
+    register_vehicle_settings(SettingsTopic::ignition);
     register_shift_settings();
-    register_ignition_and_braking_settings();
+    register_vehicle_settings(SettingsTopic::gearbox);
+    register_engine_braking_setting();
+    register_vehicle_settings(SettingsTopic::braking);
+    register_vehicle_settings(SettingsTopic::launch);
+    register_parking_setting();
+    register_cruise_settings();
     engine_control::cruise_hud::register_layout(api, mod);
     api->publish_interface(mod, ENGINE_CONTROL_POLICY_INTERFACE, 1, &policy);
 

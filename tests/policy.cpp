@@ -1,4 +1,5 @@
 #include "adaptive_cruise.hpp"
+#include "vehicle_assists.hpp"
 #include "auto_drive_mode.hpp"
 #include "cruise_control.hpp"
 #include "engine_braking_hold.hpp"
@@ -165,5 +166,21 @@ int main() {
             approach_gap(configured, 30.0f / 3.6f, 0) != configured ||
             approach_gap(configured, 15.0f / 3.6f, 0) != (configured + 2.0f) / 2.0f) return 27;
     }
+    if (unassisted_steering(0.65f, 0.0f, 0.02f) != 0.65f ||
+        std::abs(unassisted_steering(0.65f, -1.0f, 0.10f) - 0.56f) > 0.0001f ||
+        launch_target(850.0f, 7000.0f) <= launch_target(750.0f, 5000.0f) ||
+        launch_target(0.0f, 0.0f) != 0.0f) return 28;
+
+    EmergencySignal signal;
+    bool flashed = false;
+    bool hazards = false;
+    for (unsigned i = 0; i <= 170; ++i) {
+        const auto speed = std::max(0.0f, 25.0f - static_cast<float>(i) * 0.15f);
+        const auto lights = signal.update(1000 + i * 20, speed, 0.9f, true, true);
+        flashed |= lights.flashing;
+        hazards |= lights.hazards;
+    }
+    const auto leaving = signal.update(4420, 3.0f, 0.0f, true, true);
+    if (!flashed || !hazards || leaving.flashing || leaving.hazards) return 29;
     return 0;
 }

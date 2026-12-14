@@ -1,4 +1,5 @@
 #include "native_ignition.hpp"
+#include "native_radio.hpp"
 #include "fh2mod.h"
 #include "ignition_timing.hpp"
 #include "startup_audio.hpp"
@@ -285,6 +286,7 @@ void filter_audio_parameters(FH2Context* context, void*) {
 }
 
 void clear_lease(const char* message) {
+    native_radio::reset();
     switched_off_physics.store(nullptr);
     switched_off_car = nullptr;
     starter_cue_end_ms = 0;
@@ -388,6 +390,16 @@ EngineControlIgnition state() {
     return car.presentation_engine ? ignition_on : ignition_off;
 }
 
+bool in_local_free_roam(const CarSample& car) {
+    return available && !platform->playing_online() && free_roam(car);
+}
+
+bool steering_unassisted(const void* car) {
+    if (!car || car != gauge_car.load()) return false;
+    const auto phase = timing().phase;
+    return phase == IgnitionPhase::off || phase == IgnitionPhase::cranking;
+}
+
 bool engine_running(const CarSample& car) {
     return car.presentation_engine && car.car != switched_off_car;
 }
@@ -441,6 +453,7 @@ bool set(bool running) {
     parked_fuel.store(read_fuel(car));
     shutdown_rpm.store(car.rpm);
     parked_with_headlights.store(headlights_on(car));
+    native_radio::stop(reinterpret_cast<const void*>(base), car.car);
     enter_phase(IgnitionPhase::off, now);
     gauge_car.store(car.car);
     gauge_physics.store(car.state);
@@ -493,6 +506,7 @@ void observe_hud(const CarSample* sample) {
         enter_phase(IgnitionPhase::catching, now);
         switched_off_physics.store(nullptr);
         switched_off_car = nullptr;
+        native_radio::restart(reinterpret_cast<const void*>(base), sample->car);
         starter_cue_end_ms = 0;
         char line[128];
         std::snprintf(line, sizeof line, "Ignition started after %llu ms of cranking; drivetrain torque restored.",

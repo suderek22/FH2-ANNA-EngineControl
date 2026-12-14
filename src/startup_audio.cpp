@@ -339,6 +339,14 @@ void install(const FH2ModApi* api, FH2Mod* mod, void* game_base, const wchar_t* 
 
 bool needs_hud_sample() { return ready.load(); }
 
+int model_year(const CarSample& sample) {
+    const auto parts = active_parts(sample);
+    if (parts.car <= 0) return 0;
+    char query[96];
+    std::snprintf(query, sizeof query, "SELECT Year FROM Data_Car WHERE Id=%d", parts.car);
+    return read_scalar(query);
+}
+
 void observe(const CarSample* sample) {
     if (sample) refresh(*sample, false);
 }

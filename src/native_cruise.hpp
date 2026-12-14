@@ -11,6 +11,11 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base);
 bool available();
 void observe(const CarSample* sample, const void* hud);
 bool active();
+enum class Wipers { automatic, off, low, high };
+bool wipers_available();
+Wipers wipers();
+void cycle_wipers();
+
 bool adaptive_available();
 bool adaptive();
 void toggle_adaptive();

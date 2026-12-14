@@ -6,6 +6,15 @@
 
 namespace engine_control::settings {
 
+enum class VehicleOption {
+    emergency_signal, emergency_hazards, neutral, manual_reverse,
+    parking_sensors, radio_ignition, launch_control, launch_notification, steering_memory, count
+};
+
+int vehicle_option(VehicleOption id);
+bool set_vehicle_option(VehicleOption id, int value);
+unsigned emergency_cutoff_year();
+
 void load();
 float starter_volume();
 bool set_starter_volume(float value);
