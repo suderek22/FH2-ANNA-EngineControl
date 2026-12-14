@@ -152,5 +152,6 @@ int main() {
         stopped.speed != 0 || stopped.brake <= 0 ||
         moving_again.speed <= 0 || moving_again.brake != 0 ||
         adaptive_demand(30, 30, 20, {80, 45}).speed != 30) return 22;
+    if (adaptive_demand(30, 8, 20, {2.5f, 3}).brake != 1.0f) return 24;
     return 0;
 }

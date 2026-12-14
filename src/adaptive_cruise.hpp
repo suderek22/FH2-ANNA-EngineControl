@@ -57,8 +57,13 @@ inline AdaptiveDemand adaptive_demand(float set_speed, float speed, float distan
     const auto target = std::min({set_speed, approach, std::max(0.0f, lead.speed + error * 0.30f)});
     if (target < 0.15f && speed < 0.75f) return {0.0f, 0.35f};
     const auto overspeed = speed - target;
-    const auto brake = overspeed > 0.5f ? std::clamp((overspeed - 0.5f) * 0.13f, 0.0f, 1.0f) : 0.0f;
-    return {target, brake};
+    const auto speed_brake = std::clamp((overspeed - 0.5f) * 0.13f, 0.0f, 1.0f);
+    const auto closing = std::max(0.0f, speed - lead.speed);
+    // A close cut-in needs more braking than the speed controller requests.
+    // Estimate the deceleration needed to arrest the closing speed before contact.
+    const auto clearance = std::max(0.5f, lead.gap - 3.0f);
+    const auto closing_brake = closing < 1.0f ? 0.0f : std::clamp(closing * closing / (2.0f * clearance * 6.0f), 0.0f, 1.0f);
+    return {target, std::max(speed_brake, closing_brake)};
 }
 
 } // namespace engine_control
