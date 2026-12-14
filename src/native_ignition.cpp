@@ -394,6 +394,12 @@ bool in_local_free_roam(const CarSample& car) {
     return available && !platform->playing_online() && free_roam(car);
 }
 
+bool steering_unassisted(const void* car) {
+    if (!car || car != gauge_car.load()) return false;
+    const auto phase = timing().phase;
+    return phase == IgnitionPhase::off || phase == IgnitionPhase::cranking;
+}
+
 bool engine_running(const CarSample& car) {
     return car.presentation_engine && car.car != switched_off_car;
 }

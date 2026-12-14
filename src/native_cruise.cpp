@@ -29,12 +29,14 @@ constexpr std::uintptr_t transmission_offset = 0xE54;
 constexpr std::uintptr_t input_copy = 0x12ECA35;
 constexpr std::uintptr_t brake_output = 0x12ECEE5;
 constexpr std::uintptr_t processed_brake = 0x1534;
-constexpr std::uintptr_t steering_input = 0x12EC418;
+constexpr std::uintptr_t steering_input = 0x2FDBBB;
 constexpr std::uintptr_t automatic_shift_request[]{0x12F0DB8, 0x12F1590};
 constexpr std::uintptr_t automatic_shift_gate = 0x12ECA67;
 constexpr std::uintptr_t drive_to_reverse_branch = 0x12ECB51;
 constexpr std::uintptr_t reverse_pedal_path = 0x12ECCDD;
-constexpr std::uintptr_t wiper_output = 0x300887;
+constexpr std::uintptr_t weather_call = 0x30071C;
+constexpr std::uintptr_t wiper_timing = 0x1984D71;
+constexpr std::uintptr_t wiper_start_branch = 0x1984DBE;
 constexpr std::uintptr_t hazards_input = 0xF5CA58;
 constexpr std::uintptr_t brake_light_input = 0xF7EA69;
 constexpr std::uintptr_t dynamics_to_state = 0x3A0;
@@ -87,7 +89,9 @@ int selected_direction{1}; // 0 Reverse, 9 Neutral, 1 Drive
 float raw_accelerator{};
 float raw_brake{};
 Wipers wiper_mode{Wipers::automatic};
-std::uint64_t wiper_started{};
+using WeatherUpdate = bool (*)(void*, float, void*);
+WeatherUpdate update_weather{};
+thread_local Wipers native_wiper_request{Wipers::automatic};
 bool reset_shortcut_after_brake{};
 unsigned previous_binding{};
 bool previous_shared_lb{};
@@ -264,35 +268,55 @@ void automatic_hazards(FH2Context* context, void*) {
 }
 
 void steering(FH2Context* context, void*) {
+    const auto game = reinterpret_cast<std::uintptr_t>(base);
+    const auto inputs = read<std::uintptr_t>(game, 0x365D7C8);
+    if (!inputs || read<std::uintptr_t>(inputs, 0xAB28) != context->rdi) return;
     std::unique_lock lock(state_mutex, std::try_to_lock);
-    if (!lock || context->rdi + dynamics_to_state != local_state) return;
+    if (!lock || !local_car) return;
     float input;
-    std::memcpy(&input, &context->xmm[10].u32[0], sizeof input);
+    std::memcpy(&input, &context->xmm[0].u32[0], sizeof input);
     if (!std::isfinite(input)) return;
     const auto now = GetTickCount64();
     const auto dt = static_cast<float>(std::min(now - last_steering, std::uint64_t{40})) * 0.001f;
     last_steering = now;
-    if (!assistance_context || local_engine_running || now - last_sample > sample_timeout ||
-        !settings::vehicle_option(settings::VehicleOption::steering_memory)) {
+    if (native_ignition::steering_unassisted(local_car) &&
+        now - last_sample <= sample_timeout &&
+        settings::vehicle_option(settings::VehicleOption::steering_memory)) {
+        steering_position = unassisted_steering(steering_position, input, dt);
+        std::memcpy(&context->xmm[0].u32[0], &steering_position, sizeof steering_position);
+    } else {
         steering_position = input;
-        return;
     }
-    steering_position = unassisted_steering(steering_position, input, dt);
-    std::memcpy(&context->xmm[10].u32[0], &steering_position, sizeof steering_position);
 }
 
-void wiper_position(FH2Context* context, void*) {
-    std::unique_lock lock(state_mutex, std::try_to_lock);
-    if (!lock || !local_has_wipers || context->rdi != reinterpret_cast<std::uintptr_t>(local_car) ||
-        wiper_mode == Wipers::automatic || GetTickCount64() - last_sample > sample_timeout) return;
-    float phase{};
-    if (wiper_mode != Wipers::off) {
-        const auto period = wiper_mode == Wipers::low ? 1600u : 900u;
-        const auto fraction = static_cast<float>((GetTickCount64() - wiper_started) % period) / period;
-        // The native graph encodes the two halves of the sweep in separate bands.
-        phase = fraction < 0.5f ? 0.5f - fraction : 1.5f - fraction;
+bool player_weather(void* weather, float dt, void* output) {
+    {
+        std::unique_lock lock(state_mutex, std::try_to_lock);
+        native_wiper_request = lock && local_has_wipers && GetTickCount64() - last_sample <= sample_timeout ?
+            wiper_mode : Wipers::automatic;
     }
-    std::memcpy(&context->xmm[7].u32[0], &phase, sizeof phase);
+    const auto result = update_weather(weather, dt, output);
+    native_wiper_request = Wipers::automatic;
+    return result;
+}
+
+void native_wipe_timing(FH2Context* context, void*) {
+    if (native_wiper_request != Wipers::low && native_wiper_request != Wipers::high) return;
+    const bool high = native_wiper_request == Wipers::high;
+    // These are the native demand, sweep duration, and pause. An already
+    // running sweep retains its existing start and end times.
+    const float demand = 1.0f;
+    const float duration = high ? 0.55f : 0.90f;
+    const float pause = high ? 0.12f : 0.65f;
+    std::memcpy(&context->xmm[10].u32[0], &demand, sizeof demand);
+    std::memcpy(&context->xmm[13].u32[0], &duration, sizeof duration);
+    std::memcpy(&context->xmm[12].u32[0], &pause, sizeof pause);
+}
+
+void inhibit_next_wipe(FH2Context* context, void*) {
+    // The branch skips starting a sweep. Native completion, audio and
+    // windscreen clearing still run on the sweep that was already in flight.
+    if (native_wiper_request == Wipers::off) context->rflags &= ~(1u << 6);
 }
 
 void reset_following() {
@@ -529,7 +553,7 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
                                                  light_site, brake_lights, nullptr);
         if (light_hook) api->enable_hooks(mod, light_hook);
     }
-    constexpr std::uint8_t steer_signature[]{0x4C, 0x89, 0xB7, 0xD8, 0x03, 0, 0};
+    constexpr std::uint8_t steer_signature[]{0xC5, 0xFA, 0x11, 0x44, 0x24, 0x28};
     constexpr std::uint8_t hazards_signature[]{0x84, 0xC0, 0x74, 0x06, 0xC5, 0xF8, 0x28, 0xC2};
     for (const auto& assist : {std::pair{steering_input, steering}, std::pair{hazards_input, automatic_hazards}}) {
         auto* site = static_cast<std::uint8_t*>(game_base) + assist.first;
@@ -540,12 +564,16 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
             "Engine Control: emergency hazards", site, assist.second, nullptr);
         if (h) api->enable_hooks(mod, h);
     }
-    constexpr std::uint8_t wiper_signature[]{0xC5, 0xFA, 0x11, 0xBF, 0xD4, 0x50, 0, 0};
-    auto* wiper_site = static_cast<std::uint8_t*>(game_base) + wiper_output;
-    if (std::memcmp(wiper_site, wiper_signature, sizeof wiper_signature) == 0) {
-        auto* hook = api->hook_instruction(mod, "Engine Control: wiper animation", wiper_site, wiper_position, nullptr);
-        wiper_hook_installed = hook && api->enable_hooks(mod, hook);
-    }
+    const auto attach_wiper = [api, mod, game_base](std::uintptr_t rva, const char* name, FH2InstructionFn callback) {
+        return api->hook_instruction(mod, name, static_cast<std::uint8_t*>(game_base) + rva, callback, nullptr);
+    };
+    auto* weather = api->hook_call(mod, "Engine Control: player weather update",
+        static_cast<std::uint8_t*>(game_base) + weather_call, reinterpret_cast<void*>(&player_weather),
+        reinterpret_cast<void**>(&update_weather));
+    auto* timing = attach_wiper(wiper_timing, "Engine Control: native wiper timing", native_wipe_timing);
+    auto* gate = attach_wiper(wiper_start_branch, "Engine Control: native wiper start", inhibit_next_wipe);
+    wiper_hook_installed = weather && timing && gate && api->enable_hooks(mod, timing) &&
+        api->enable_hooks(mod, gate) && api->enable_hooks(mod, weather);
     constexpr std::uint8_t gear_signature[]{0x0F, 0xB6, 0x8B, 0x48, 0x15, 0, 0};
     constexpr std::uint8_t reverse_signature[]{0xC5, 0xAA, 0x58, 0x83, 0x48, 0x0E, 0, 0};
     constexpr std::uint8_t neutral_gate_signature[]{0x0F, 0x84, 0x86, 0x03, 0, 0};
@@ -655,11 +683,20 @@ void observe(const CarSample* sample, const void* hud) {
             if (signal_enabled && cutoff && !model_year_checked) {
                 local_model_year = startup_audio::model_year(*sample);
                 model_year_checked = true;
+                char log[128];
+                std::snprintf(log, sizeof log, "Emergency Stop Signal: model year %d, cutoff %u (%s).",
+                    local_model_year, cutoff, local_model_year > static_cast<int>(cutoff) ? "eligible" : "excluded");
+                platform->log(owner, log);
             }
             const auto eligible = signal_enabled && (!cutoff || local_model_year > static_cast<int>(cutoff));
-            const auto applied_brake = now - brake_sample <= 125 ? service_brake : sample->brake;
+            const auto applied_brake = std::max(sample->brake, now - brake_sample <= 125 ? service_brake : 0.0f);
+            const auto previous_lights = emergency_lights;
             emergency_lights = emergency.update(now, sample->speed, applied_brake, eligible,
                 settings::vehicle_option(settings::VehicleOption::emergency_hazards) != 0);
+            if (emergency_lights.flashing && !previous_lights.flashing)
+                platform->log(owner, "Emergency Stop Signal activated.");
+            if (emergency_lights.hazards && !previous_lights.hazards)
+                platform->log(owner, "Emergency stop hazards activated.");
             launch_rpm = sample->rpm;
             launch_limit = std::min(sample->limiter, sample->redline);
             if (!launch_idle && running) launch_idle = 850.0f;
@@ -756,7 +793,6 @@ void cycle_wipers() {
     std::lock_guard lock(state_mutex);
     if (!local_has_wipers) return;
     wiper_mode = static_cast<Wipers>((static_cast<unsigned>(wiper_mode) + 1) % 4);
-    wiper_started = GetTickCount64();
 }
 
 bool adaptive_available() { return traffic_available && !platform->playing_online(); }

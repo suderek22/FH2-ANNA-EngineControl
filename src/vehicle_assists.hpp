@@ -31,9 +31,9 @@ public:
         previous_tick = now;
         previous_speed = speed;
 
-        if (speed >= 12.0f && brake >= 0.75f && deceleration >= 4.5f) {
+        if (speed >= 8.5f && brake >= 0.70f && deceleration >= 3.8f) {
             if (!hard_since) hard_since = now;
-            if (now - hard_since >= 125) event = true;
+            if (now - hard_since >= 100) event = true;
         } else {
             hard_since = 0;
         }
