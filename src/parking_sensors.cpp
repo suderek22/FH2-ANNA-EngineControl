@@ -302,20 +302,39 @@ bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base) {
     return available;
 }
 
+namespace {
+engine_telemetry::Snapshot parking_reading;
+}
+
+void read_telemetry(engine_telemetry::Snapshot& snapshot) {
+    snapshot.parkingMode = parking_reading.parkingMode;
+    snapshot.parkingFrontActive = parking_reading.parkingFrontActive;
+    snapshot.parkingRearActive = parking_reading.parkingRearActive;
+    snapshot.parkingFrontGap = parking_reading.parkingFrontGap;
+    snapshot.parkingRearGap = parking_reading.parkingRearGap;
+}
+
 void observe(const CarSample* sample) {
     if (!available) return;
     const auto now = GetTickCount64();
     const auto car = sample ? sample->car : nullptr;
     if (car != local_car) {
         parking_armed = false;
+        parking_reading = {};
+        last_probe = 0;
         due.fill(0);
         local_car = car;
     }
     const auto mode = settings::vehicle_option(settings::VehicleOption::parking_sensors);
+    parking_reading.parkingMode = mode;
     constexpr float speed_limit = 15.0f / 3.6f;
     if (!mode || !sample || !(std::abs(sample->speed) <= speed_limit) ||
         !native_ignition::in_local_free_roam(*sample)) {
         parking_armed = false;
+        parking_reading.parkingFrontActive = false;
+        parking_reading.parkingRearActive = false;
+        parking_reading.parkingFrontGap = -1;
+        parking_reading.parkingRearGap = -1;
         return;
     }
     const auto state = reinterpret_cast<Address>(sample->state);
@@ -323,6 +342,10 @@ void observe(const CarSample* sample) {
     const bool rear = gear == 0;
     if (rear) parking_armed = true;
     const bool front = mode == 2 && parking_armed && (rear || gear == 1);
+    if (!parking_reading.parkingRearActive || !rear) parking_reading.parkingRearGap = -1;
+    if (!parking_reading.parkingFrontActive || !front) parking_reading.parkingFrontGap = -1;
+    parking_reading.parkingRearActive = rear;
+    parking_reading.parkingFrontActive = front;
     if ((!rear && !front) || now - last_probe < 65) return;
     last_probe = now;
 
@@ -330,6 +353,8 @@ void observe(const CarSample* sample) {
     if (!pose(state, scan.position, scan.forward)) return;
     visit_player_car_roster(reinterpret_cast<void*>(base), scan_car, &scan);
     if (terrain_available) scan_terrain(scan, rear, front, now);
+    parking_reading.parkingRearGap = rear && scan.gap[0] < max_range ? scan.gap[0] : -1;
+    parking_reading.parkingFrontGap = front && scan.gap[1] < max_range ? scan.gap[1] : -1;
     std::lock_guard lock(queue_mutex);
     for (unsigned end = 0; end < 2; ++end) {
         if (!(end == 0 ? rear : front) || now < due[end] || scan.gap[end] >= max_range) continue;

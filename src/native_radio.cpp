@@ -18,12 +18,12 @@ constexpr char off[] = "StationOff";
 struct RadioRef { Bytes radio{}; Bytes control{}; };
 
 struct GameString {
-    union { char small[16]; const char* large; } data{};
+    union { char inline_text[16]; const char* large; } data{};
     std::size_t length{};
     std::size_t capacity{15};
 
     explicit GameString(const char* name) : length(std::strlen(name)) {
-        if (length < sizeof data.small) std::memcpy(data.small, name, length + 1);
+        if (length < sizeof data.inline_text) std::memcpy(data.inline_text, name, length + 1);
         else { data.large = name; capacity = length; }
     }
 };

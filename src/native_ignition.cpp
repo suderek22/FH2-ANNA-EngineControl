@@ -390,6 +390,14 @@ EngineControlIgnition state() {
     return car.presentation_engine ? ignition_on : ignition_off;
 }
 
+int telemetry_phase(const CarSample& car) {
+    if (!available) return -1;
+    if (car.car == switched_off_car) {
+        return timing().phase == IgnitionPhase::cranking ? 2 : 0;
+    }
+    return car.presentation_engine ? 1 : 0;
+}
+
 bool in_local_free_roam(const CarSample& car) {
     return available && !platform->playing_online() && free_roam(car);
 }

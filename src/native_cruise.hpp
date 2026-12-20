@@ -1,6 +1,7 @@
 #pragma once
 
 #include "car_probe.hpp"
+#include "dashboard_telemetry.hpp"
 
 struct FH2ModApi;
 struct FH2Mod;
@@ -26,5 +27,7 @@ const char* speed_units();
 void toggle();
 void resume();
 void adjust(int direction);
+
+void read_telemetry(const void* car, engine_telemetry::Snapshot& snapshot);
 
 } // namespace engine_control::native_cruise

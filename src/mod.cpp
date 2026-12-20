@@ -215,6 +215,11 @@ void toggle_engine_braking(void*, const char*) {
     platform->set_setting(mod, "EngineBrakingPlus", value);
 }
 
+// Both the producer and consumer execute on the HUD game thread.
+engine_telemetry::Snapshot dashboard_sample;
+const void* dashboard_car = nullptr;
+std::uint64_t dashboard_time = 0;
+
 void observe_driving(FH2Context* context, void*) {
     if (drive_mode.load() != Mode::automatic &&
         !engine_control::native_cruise::available() &&
@@ -231,6 +236,17 @@ void observe_driving(FH2Context* context, void*) {
     engine_control::startup_audio::observe(sampled ? &sample : nullptr);
     engine_control::parking_sensors::observe(sampled ? &sample : nullptr);
     engine_control::native_cruise::observe(sampled ? &sample : nullptr, reinterpret_cast<const void*>(context->rdi));
+    dashboard_car = sampled ? sample.car : nullptr;
+    dashboard_sample = {};
+    if (sampled) {
+        dashboard_time = GetTickCount64();
+        dashboard_sample.ignition = engine_control::native_ignition::telemetry_phase(sample);
+        dashboard_sample.transmission = engine_control::native_shift::transmission();
+        if (!dashboard_sample.transmission) dashboard_sample.transmission = -1;
+        dashboard_sample.driveMode = static_cast<int>(drive_mode.load());
+        engine_control::parking_sensors::read_telemetry(dashboard_sample);
+        engine_control::native_cruise::read_telemetry(sample.car, dashboard_sample);
+    }
 }
 
 const char* cruise_label(void*, const char*) {
@@ -601,4 +617,12 @@ FH2MOD_EXPORT int fh2mod_init(const FH2ModApi* api) {
     if (worker) CloseHandle(worker);
     else api->log(mod, "Could not start ANNA menu registration.");
     return 0;
+}
+
+FH2MOD_EXPORT int FH2ANNAEngineControl_ReadTelemetryV1(
+    const void* car, engine_telemetry::Snapshot* snapshot, std::uint32_t size) {
+    if (!snapshot || size != sizeof(*snapshot) || !car || car != dashboard_car ||
+        GetTickCount64() - dashboard_time > 250) return 0;
+    *snapshot = dashboard_sample;
+    return 1;
 }

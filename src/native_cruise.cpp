@@ -816,6 +816,24 @@ void observe(const CarSample* sample, const void* hud) {
     }
 }
 
+void read_telemetry(const void* car, engine_telemetry::Snapshot& snapshot) {
+    std::lock_guard lock(state_mutex);
+    snapshot.cruiseAvailable = enabled.load();
+    if (car != local_car || GetTickCount64() - last_sample > sample_timeout) return;
+    if (local_has_wipers) snapshot.wipers = static_cast<int>(wiper_mode);
+    if (!enabled.load()) return;
+    const auto target = cruise.target();
+    const bool adaptive_active = local_automatic && adaptive_enabled.load();
+    snapshot.cruiseActive = target.has_value() && !(adaptive_active && raw_accelerator > 0.05f);
+    snapshot.adaptiveCruise = adaptive_enabled.load();
+    snapshot.cruiseOverride = target.has_value() && adaptive_active && raw_accelerator > 0.05f;
+    snapshot.cruiseTarget = target.value_or(-1.0f);
+    if (selector_active) snapshot.selector = selected_direction;
+    snapshot.launchArmed = launch_armed;
+    snapshot.emergencyBraking = emergency_lights.flashing;
+    snapshot.emergencyHazards = emergency_lights.hazards;
+}
+
 bool wipers_available() {
     std::lock_guard lock(state_mutex);
     return local_has_wipers;

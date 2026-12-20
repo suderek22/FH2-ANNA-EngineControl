@@ -10,6 +10,7 @@ namespace engine_control::native_ignition {
 
 bool install(const FH2ModApi* api, FH2Mod* mod, void* game_base);
 EngineControlIgnition state();
+int telemetry_phase(const CarSample& car);
 bool can_toggle();
 bool in_local_free_roam(const CarSample& car);
 bool steering_unassisted(const void* car);
