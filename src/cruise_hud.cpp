@@ -192,9 +192,15 @@ void register_layout(const FH2ModApi* api, FH2Mod* mod) {
             api->log(mod, "Cruise HUD could not combine the installed NitroSystem speedometer; leaving it to NitroSystem.");
             return;
         }
-        layout_registered = api->set_file(mod, "UI/Controls/HUDSpeedometerControl.xaml", xaml.data(), xaml.size()) != 0;
-        api->log(mod, layout_registered ? "Cruise HUD combined with the NitroSystem speedometer."
-                                        : "Cruise HUD could not register the combined NitroSystem speedometer.");
+        layout_registered = api->set_file(mod, "UI/Controls/HUDSpeedometerControl.xaml",
+                                          xaml.data(), xaml.size()) != 0;
+        if (!layout_registered) {
+            if (!write_nitro_mediaoverride_layout(api, mod, nitro, xaml)) return;
+            layout_registered = true;
+            api->log(mod, "Cruise HUD combined with NitroSystem's speedometer in Mount\\mediaoverride.");
+            return;
+        }
+        api->log(mod, "Cruise HUD combined with the NitroSystem speedometer.");
         return;
     }
     const auto legacy = std::filesystem::path(api->azimuth_dir) / L"fh2-mods" / L"FH2ANNAEngineControl" /

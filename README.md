@@ -18,6 +18,7 @@ Turn the engine off for a roadside stop, choose how early the automatic gearbox 
 
 Engage cruise in offline free roam from **18 km/h** (about **11 mph**). With Adaptive Cruise off, cruise eases off the throttle when needed. Use the brake to slow down on steep descents.
 Vehicle controls continue sampling with the game's HUD disabled. Opening a menu pauses cruise control without discarding its target; it resumes when you return to driving. Braking still cancels cruise.
+When NitroSystem already owns the speedometer layout, Engine Control preserves its HUD and adds the cruise indicator to NitroSystem's layout.
 
 ### Follow traffic with Adaptive Cruise
 
