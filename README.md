@@ -119,9 +119,10 @@ The DLL includes the starter audio and cruise HUD badge. No separate HUD install
 
 ### NitroSystem compatibility
 
-With NitroSystem 2.0.2 or 2.0.3 installed, the cruise badge and NOS gauge share the speedometer, including
-NitroSystem's selected HUD theme. Restart after changing that theme. The platform log may report
-that NitroSystem could not replace the speedometer because Engine Control supplies the combined layout.
+With NitroSystem 2.0.2, 2.0.3, or 2.1.0 installed, the cruise badge and NOS gauge share the speedometer,
+including NitroSystem's selected HUD theme. Restart after changing that theme. Depending on startup
+order, the platform log may report that NitroSystem could not replace the combined speedometer, or
+that Engine Control combined its badge with NitroSystem's existing layout.
 
 When NitroSystem and the cruise shortcut both use **LB**, a single or double tap controls cruise.
 Hold LB for **0.5 seconds** to activate NOS. Other bindings keep their usual behavior. Shared LB
