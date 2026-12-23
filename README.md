@@ -1,6 +1,6 @@
 # FH2-ANNA Engine Control
 
-**Version 0.7.6 · Forza Horizon 2 on Azimuth · Offline free roam**
+**Version 0.8.0 · Forza Horizon 2 on Azimuth · Offline free roam**
 
 Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or use adaptive cruise to follow traffic. The add-on also includes parking sensors, Launch Control, Neutral, and manual wipers. Open the driving controls in **ANNA → Car → Engine Control**.
 
@@ -17,6 +17,7 @@ Turn the engine off for a roadside stop, choose how early the automatic gearbox 
 | **Cruise Control** | Capture your current speed, use the signed **+ / −** rows to adjust the target, or select **Restore last speed**. Brake or select **Cruise On** to cancel. |
 
 Engage cruise in offline free roam from **18 km/h** (about **11 mph**). With Adaptive Cruise off, cruise eases off the throttle when needed. Use the brake to slow down on steep descents.
+Vehicle controls continue sampling with the game's HUD disabled. Opening a menu pauses cruise control without discarding its target; it resumes when you return to driving. Braking still cancels cruise.
 
 ### Follow traffic with Adaptive Cruise
 

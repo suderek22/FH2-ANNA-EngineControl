@@ -521,9 +521,18 @@ void input(FH2Context* context, void*) {
         return;
     }
     if (!cruise.target()) return;
+    if (platform->playing_online()) {
+        cancel();
+        return;
+    }
+    if (!context_valid || now - last_sample > sample_timeout) {
+        cruise.stop_throttle();
+        reset_following();
+        return;
+    }
     if (!std::isfinite(accelerator) || !std::isfinite(speed) ||
-        gear == 0 || gear >= 9 || (selector_active && selected_direction != 1) || (!use_adaptive && speed < CruiseControl::minimum_speed) ||
-        !context_valid || now - last_sample > sample_timeout || platform->playing_online()) {
+        gear == 0 || gear >= 9 || (selector_active && selected_direction != 1) ||
+        (!use_adaptive && speed < CruiseControl::minimum_speed)) {
         cancel();
         return;
     }
@@ -649,11 +658,13 @@ void observe(const CarSample* sample, const void* hud) {
         settings::vehicle_option(settings::VehicleOption::launch_control) ||
         settings::vehicle_option(settings::VehicleOption::manual_reverse) ||
         settings::vehicle_option(settings::VehicleOption::neutral);
+    const bool local_free_roam = sample && !platform->playing_online() &&
+        native_ignition::driving_with_engine(*sample);
     const bool capable = assists && sample && native_ignition::in_local_free_roam(*sample);
-    bool reset_shortcut = !running;
+    bool reset_shortcut = !running || !local_free_roam;
     {
         std::lock_guard lock(state_mutex);
-        if (!sample || local_car != sample->car || local_state != state || now - last_sample > sample_timeout) {
+        if (!sample || local_car != sample->car || local_state != state) {
             cancel();
             context_valid = false;
             reset_shortcut = true;
@@ -764,8 +775,11 @@ void observe(const CarSample* sample, const void* hud) {
         const auto valid = native_ignition::driving_with_engine(*sample);
         std::lock_guard lock(state_mutex);
         last_context_check = now;
+        if (!valid && context_valid) {
+            reset_following();
+            cruise.stop_throttle();
+        }
         context_valid = valid;
-        if (!valid) cancel();
     }
 
     const auto binding = settings::cruise_shortcut();
@@ -791,7 +805,7 @@ void observe(const CarSample* sample, const void* hud) {
         return;
     }
     std::uint32_t held{};
-    if (!running || !pad || binding == 0 || !pad->buttons(&held)) {
+    if (!running || !local_free_roam || !pad || binding == 0 || !pad->buttons(&held)) {
         shortcut.reset();
         previous_binding = binding;
         return;
