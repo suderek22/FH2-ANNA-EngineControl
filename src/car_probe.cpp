@@ -19,6 +19,7 @@ constexpr auto get_car = 0x2DA060;
 constexpr auto car_vtable = 0x2C5CB80;
 constexpr auto car_state_getter = 0xF605D0;
 constexpr auto speedometer_update = 0x783E67;
+constexpr auto controller_update_call = 0x226893;
 constexpr auto hud_car = 0xE8;
 constexpr auto rad_per_sec_to_rpm = 9.5492966f;
 
@@ -75,6 +76,17 @@ bool supports_car_probe(const void* game_base) {
                std::memcmp(base + local_player, player_code, sizeof player_code) == 0 &&
                std::memcmp(base + get_car, car_code, sizeof car_code) == 0 &&
                std::memcmp(base + car_state_getter, state_code, sizeof state_code) == 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool supports_controller_sample(const void* game_base) {
+    if (!game_base) return false;
+    constexpr std::uint8_t after_call[]{0x48, 0x8B, 0x0D, 0xA9, 0xFA, 0x2A, 0x03};
+    __try {
+        const auto base = static_cast<Bytes>(game_base);
+        return std::memcmp(base + controller_update_call + 5, after_call, sizeof after_call) == 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }

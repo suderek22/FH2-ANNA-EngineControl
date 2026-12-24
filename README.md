@@ -1,6 +1,6 @@
 # FH2-ANNA Engine Control
 
-**Version 0.7.6 · Forza Horizon 2 on Azimuth · Offline free roam**
+**Version 0.8.0 · Forza Horizon 2 on Azimuth · Offline free roam**
 
 Turn the engine off for a roadside stop, choose how early the automatic gearbox shifts, or use adaptive cruise to follow traffic. The add-on also includes parking sensors, Launch Control, Neutral, and manual wipers. Open the driving controls in **ANNA → Car → Engine Control**.
 
@@ -17,6 +17,8 @@ Turn the engine off for a roadside stop, choose how early the automatic gearbox 
 | **Cruise Control** | Capture your current speed, use the signed **+ / −** rows to adjust the target, or select **Restore last speed**. Brake or select **Cruise On** to cancel. |
 
 Engage cruise in offline free roam from **18 km/h** (about **11 mph**). With Adaptive Cruise off, cruise eases off the throttle when needed. Use the brake to slow down on steep descents.
+Vehicle controls continue sampling with the game's HUD disabled. Opening a menu pauses cruise control without discarding its target; it resumes when you return to driving. Braking still cancels cruise.
+When NitroSystem already owns the speedometer layout, Engine Control preserves its HUD and adds the cruise indicator to NitroSystem's layout.
 
 ### Follow traffic with Adaptive Cruise
 
@@ -117,9 +119,10 @@ The DLL includes the starter audio and cruise HUD badge. No separate HUD install
 
 ### NitroSystem compatibility
 
-With NitroSystem 2.0.2 or 2.0.3 installed, the cruise badge and NOS gauge share the speedometer, including
-NitroSystem's selected HUD theme. Restart after changing that theme. The platform log may report
-that NitroSystem could not replace the speedometer because Engine Control supplies the combined layout.
+With NitroSystem 2.0.2, 2.0.3, or 2.1.0 installed, the cruise badge and NOS gauge share the speedometer,
+including NitroSystem's selected HUD theme. Restart after changing that theme. Depending on startup
+order, the platform log may report that NitroSystem could not replace the combined speedometer, or
+that Engine Control combined its badge with NitroSystem's existing layout.
 
 When NitroSystem and the cruise shortcut both use **LB**, a single or double tap controls cruise.
 Hold LB for **0.5 seconds** to activate NOS. Other bindings keep their usual behavior. Shared LB

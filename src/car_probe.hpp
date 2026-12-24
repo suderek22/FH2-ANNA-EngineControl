@@ -18,6 +18,7 @@ struct CarSample {
 
 // For use on the game thread. Calls the local car getters and reads a snapshot.
 bool supports_car_probe(const void* game_base);
+bool supports_controller_sample(const void* game_base);
 bool visit_player_car_roster(const void* game_base, void (*visit)(const void*, int, void*), void* user);
 bool sample_local_car(const void* game_base, CarSample& sample);
 

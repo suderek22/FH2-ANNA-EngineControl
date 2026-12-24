@@ -17,6 +17,7 @@
 #include "settings.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -29,6 +30,7 @@ using engine_control::Mode;
 const FH2ModApi* platform;
 FH2Mod* mod;
 const EngineControlGame* game;
+void* game_base;
 std::atomic<Mode> drive_mode{Mode::sport};
 std::atomic<Mode> auto_band{Mode::sport};
 std::atomic<bool> reset_auto_band{};
@@ -37,6 +39,11 @@ engine_control::AutoDriveMode auto_mode;
 const void* auto_car;
 const void* auto_state;
 std::uint64_t last_auto_sample;
+std::uint64_t last_hud_sample;
+std::uint64_t last_controller_sample;
+
+using ControllerUpdate = void (*)(void*, float);
+ControllerUpdate original_controller_update;
 
 constexpr char mod_description[] = "ANNA ignition, automatic shift modes, and cruise control.";
 
@@ -215,22 +222,47 @@ void toggle_engine_braking(void*, const char*) {
     platform->set_setting(mod, "EngineBrakingPlus", value);
 }
 
-void observe_driving(FH2Context* context, void*) {
+void observe_sample(const engine_control::CarSample* sample, const void* hud) {
     if (drive_mode.load() != Mode::automatic &&
         !engine_control::native_cruise::available() &&
         !engine_control::native_shift::needs_hud_sample() &&
         !engine_control::native_ignition::needs_hud_sample() &&
         !engine_control::startup_audio::needs_hud_sample()) return;
+    engine_control::native_shift::observe_hud(sample);
+    observe_auto_mode(sample);
+    observe_engine_braking(sample);
+    engine_control::native_ignition::observe_hud(sample);
+    engine_control::startup_audio::observe(sample);
+    engine_control::parking_sensors::observe(sample);
+    engine_control::native_cruise::observe(sample, hud);
+}
+
+void observe_driving(FH2Context* context, void*) {
     engine_control::CarSample sample{};
     const bool sampled = engine_control::sample_speedometer(
         reinterpret_cast<const void*>(context->rdi), reinterpret_cast<const void*>(context->rax), sample);
-    engine_control::native_shift::observe_hud(sampled ? &sample : nullptr);
-    observe_auto_mode(sampled ? &sample : nullptr);
-    observe_engine_braking(sampled ? &sample : nullptr);
-    engine_control::native_ignition::observe_hud(sampled ? &sample : nullptr);
-    engine_control::startup_audio::observe(sampled ? &sample : nullptr);
-    engine_control::parking_sensors::observe(sampled ? &sample : nullptr);
-    engine_control::native_cruise::observe(sampled ? &sample : nullptr, reinterpret_cast<const void*>(context->rdi));
+    if (sampled) last_hud_sample = GetTickCount64();
+    observe_sample(sampled ? &sample : nullptr, reinterpret_cast<const void*>(context->rdi));
+}
+
+void observe_controller(void* manager, float frame_seconds) {
+    original_controller_update(manager, frame_seconds);
+    if (!std::isfinite(frame_seconds) || frame_seconds <= 0.0f) return;
+    const auto now = GetTickCount64();
+    if (now - last_hud_sample < 100 || now - last_controller_sample < 30) return;
+    last_controller_sample = now;
+
+    engine_control::CarSample sample{};
+    if (engine_control::sample_local_car(game_base, sample)) observe_sample(&sample, nullptr);
+}
+
+bool install_controller_sample(void* base) {
+    if (!platform->hook_call || !engine_control::supports_controller_sample(base)) return false;
+    auto* site = static_cast<std::uint8_t*>(base) + 0x226893;
+    auto* hook = platform->hook_call(mod, "Engine Control: controller car sample",
+        site, reinterpret_cast<void*>(&observe_controller),
+        reinterpret_cast<void**>(&original_controller_update));
+    return hook && platform->enable_hooks(mod, hook);
 }
 
 const char* cruise_label(void*, const char*) {
@@ -284,10 +316,17 @@ DWORD WINAPI register_menu(void*) {
     add_entry(*anna, "enginecontrol", "car", "Engine Control");
     auto* base = platform->wait_for_code(120000);
     if (engine_control::supports_car_probe(base)) {
-        auto* hook = platform->hook_instruction(mod, "Engine Control: local car HUD sample",
-                                                engine_control::hud_sample_site(base),
-                                                observe_driving, nullptr);
-        if (hook && platform->enable_hooks(mod, hook)) {
+        game_base = base;
+        auto* hud_hook = platform->hook_instruction(mod, "Engine Control: local car HUD sample",
+            engine_control::hud_sample_site(base), observe_driving, nullptr);
+        const bool hud_sample = hud_hook && platform->enable_hooks(mod, hud_hook);
+        const bool controller_sample = install_controller_sample(base);
+        platform->log(mod, hud_sample && controller_sample
+            ? "Local car sampling available from the HUD and controller."
+            : hud_sample ? "Local car HUD sampling available; controller fallback unavailable."
+            : controller_sample ? "Local car controller sampling available without the HUD."
+            : "Local car sampling unavailable from the HUD and controller.");
+        if (hud_sample || controller_sample) {
             if (!game || !game->transmission) {
                 platform->log(mod, engine_control::native_shift::install(platform, mod, base, effective_mode)
                     ? "Native automatic shift modes available."
@@ -309,8 +348,6 @@ DWORD WINAPI register_menu(void*) {
             if (!engine_control::cruise_hud::install(platform, mod, base)) {
                 platform->log(mod, "Cruise HUD unavailable. Check the speedometer control and HUD hooks.");
             }
-        } else {
-            platform->log(mod, "Local car HUD sampling unavailable on this game build or hook configuration.");
         }
     } else {
         platform->log(mod, "Local car integration unavailable on this game build.");
